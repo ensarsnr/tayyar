@@ -78,7 +78,7 @@
 | [056](#adr-056) | Phase 10: staging first, TLS from files, company network/VPN only, built-in monitoring and email alerts, secret files, migration job | Accepted |
 | [057](#adr-057) | Suspension also deletes SSH keys | Accepted |
 | [058](#adr-058) | Phase 11: Issue tracking | Accepted |
-| [059](#adr-059) | Webhooks and external commit statuses | Proposed (deferred; §9–10 moved to ADR-060) |
+| [059](#adr-059) | Webhooks and external commit statuses | Superseded by ADR-087 (§9–10 moved to ADR-060) |
 | [060](#adr-060) | Phase 12: Built-in CI (runner, `.tayyar/ci.yml`, commit statuses, required checks) | Accepted |
 | [061](#adr-061) | Two-factor authentication turned off for now (`MFA_ENABLED`, updates ADR-052) | Accepted |
 | [062](#adr-062) | UI simplification: short repository menu, "waiting for you" home page, dangerous actions turned off | Accepted |
@@ -86,6 +86,27 @@
 | [064](#adr-064) | Phase 13: Secret scanning on push | Accepted |
 | [065](#adr-065) | Phase 14: Repository templates and starter `.gitignore` files | Accepted |
 | [066](#adr-066) | Phase 15: Pages (static site publishing and PR preview) | Accepted |
+| [067](#adr-067) | Phase 16: Creating, editing, deleting and uploading files from the browser | Accepted |
+| [068](#adr-068) | Phase 17: Code search (PostgreSQL trigram index) | Accepted |
+| [069](#adr-069) | Phase 18: Blame view | Accepted |
+| [070](#adr-070) | Phase 19: Mentions and their notifications | Accepted |
+| [071](#adr-071) | The e2e test database is rebuilt from scratch on every run | Accepted |
+| [072](#adr-072) | Phase 20: Code suggestions in PRs and one-click apply | Accepted |
+| [073](#adr-073) | Phase 21: Code owners with CODEOWNERS, automatic reviewers and required owner approval | Accepted |
+| [074](#adr-074) | Phase 22: Dependency security alerts (with OSV data, online and offline) | Accepted |
+| [075](#adr-075) | Decisions from the pre-launch security review | Accepted |
+| [076](#adr-076) | An init process in containers; automatic git maintenance after push turned off | Accepted |
+| [077](#adr-077) | An administrator can set a user's password; deleting users (removal if there is no trace, anonymization if there is) | Accepted |
+| [078](#adr-078) | Minimum password length lowered from 12 to 6 characters; short common passwords added to the list | Accepted |
+| [079](#adr-079) | Languages and contributors on the repository home page | Accepted |
+| [080](#adr-080) | "Connect your computer": git identity and access key with a single-use code | Accepted |
+| [081](#adr-081) | Scheduled repository maintenance and a weekly integrity check | Accepted |
+| [082](#adr-082) | "Connect a server": the server pulls the branch itself with a repository-specific read-only key (CD) | Accepted |
+| [083](#adr-083) | The product's name is "Tayyar"; a new, clean repository for open source | Accepted |
+| [084](#adr-084) | Bilingual UI: Turkish and English, dependency-free dictionaries | Accepted |
+| [085](#adr-085) | English by default; the repository in English | Accepted |
+| [086](#adr-086) | Releases: published multi-arch images on GitHub Container Registry | Accepted |
+| [087](#adr-087) | Webhooks and an external commit status API (revises ADR-059) | Proposed (waiting for the product owner's plan approval) |
 
 ---
 
@@ -752,7 +773,7 @@
 
 ## ADR-059
 ### Webhooks and external commit statuses
-- **Status:** Proposed, **deferred** (2026-12-08) · **Decided by:** product owner. "Webhooks" was chosen first; then it became clear that the company has no CI such as Jenkins, and Phase 12 was changed to internal CI ([ADR-060](#adr-060)). Commit statuses and required checks (§9–10) moved to ADR-060; the external status write API and webhooks will be taken up again from this ADR when there is demand.
+- **Status:** Superseded by [ADR-087](#adr-087) (2026-12-25); was Proposed, **deferred** (2026-12-08) · **Decided by:** product owner. "Webhooks" was chosen first; then it became clear that the company has no CI such as Jenkins, and Phase 12 was changed to internal CI ([ADR-060](#adr-060)). Commit statuses and required checks (§9–10) moved to ADR-060; the external status write API and webhooks will be taken up again from this ADR when there is demand.
 - **Context:** Events on the platform (push, PR, issue, release) do not reach the company's other systems: a CI such as Jenkins cannot trigger tests, and chat tools are not informed. ARCHITECTURE_REVIEW §6 left webhooks, CI integration and the commit status API together as "if requested". A webhook alone is half a loop: CI is triggered but cannot write the result back to the PR. That is why commit statuses (CI reporting "tests passed/failed") are in the same phase. A CI/runner that runs user code on the server is **not** in this phase.
 - **Decision:**
   1. **Scope:** Repository-level webhooks (no project/system level), selectable events, signed JSON delivery, delivery log, retries and manual redelivery, test (ping). Commit status API, statuses on PRs, "required statuses" on a protected branch. An externally exposed "event stream" API for webhook events, compatibility with GitHub/Gitea payload formats, and running pipelines on the server are not in this phase.
@@ -1390,3 +1411,115 @@
   7. **No third-party actions added.** Login, push and the multi-arch manifest use the Docker CLI and `docker buildx imagetools` that the runners ship; the release uses `gh`. Values from the event reach the shell through environment variables, and the tag must match the version pattern.
 - **Alternatives:** Docker Hub (an extra account and token, rate limits for anonymous pulls). Building multi-arch with QEMU on one runner (much slower; the Next.js build under emulation takes tens of minutes). `docker/build-push-action` and friends (more third-party code in a job that holds a write token). Signing with cosign and attaching SBOM/provenance attestations (worth doing; left for later because it needs the buildx container driver or extra actions). Keeping build-on-server only (every new user pays the build, and nobody can tell which exact image a version is).
 - **Consequences:** New `.github/workflows/release.yml`; `TAYYAR_IMAGES` in the compose file and the production env template; INSTALL.md §2, §4, §5, §7, §8 and DISASTER_RECOVERY.md use `$TAYYAR_IMAGES`. A release takes roughly as long as the slower architecture's image build plus the scans. Published images are public and cannot be quietly replaced: a bad release is fixed with a new version, not by moving a tag.
+
+## ADR-087
+### Webhooks and an external commit status API (revises ADR-059)
+- **Status:** Proposed (waiting for the product owner's plan approval) · **Date:** 2026-12-25 · **Decided by:** product owner (recommended order after the public release: "published images and a release process", then webhooks, then OIDC; "continue as you see fit" on 2026-12-25)
+- **Context:** [ADR-059](#adr-059) designed webhooks and external commit statuses on 2026-12-08 and was deferred when built-in CI ([ADR-060](#adr-060)) took its place. Since then the code moved on, and the repository is public, so the design has to describe the general case rather than one company's internal Jenkins (GitHub issue #7). What changed:
+  - commit statuses, the combined status, statuses on pull requests and required checks on protected branches exist (ADR-060 §9–10). What is missing is a way for an external system to write one.
+  - Personal access tokens have four fixed scopes, and every non-GET API request with a token needs `api:write` (SECURITY §5.4). A token for a CI system that may only post statuses does not exist.
+  - The built-in CI owns the contexts `ci` and `ci/<job>`, and nothing stops another writer from using them.
+  - There is no event bus (ADR-018 is still Proposed). Side effects such as notifications and CI triggers are called directly inside the business transaction. The push hook point (`RefUpdatesService.applied`) only sees branches; tags created or deleted through releases never reach it.
+  - The API has one outbox (`email_outbox`, ADR-048 §3) and one egress network (`egress-smtp`). There is no SSRF guard anywhere, because the API never sent requests to user-chosen addresses.
+  - Who would use webhooks is no longer only an internal CI. It is just as likely to be a chat tool, a deployment tool or a public service such as an external CI. So the target rules must cover public and internal addresses.
+- **Decision:**
+  1. **Scope (v1).**
+     - Repository-level webhooks: URL, selected events, active/inactive.
+     - Signed JSON delivery, a delivery log with request and response, automatic retries, manual redelivery and "send test".
+     - An administrator setting that decides which targets are allowed.
+     - An API for external systems to write commit statuses, with a token scope that allows only that.
+     - Not in v1: project- or system-level webhooks, GitHub- or Slack-compatible payload formats (a follow-up can add a "chat message" format), an event stream API, and following redirects.
+  2. **Who manages them.**
+     - New permission `webhook.manage` = MAINTAINER (same level as `repository.settings`). It covers definitions, the delivery log (payloads can contain private repository data), redelivery and test. ADMIN and AUDITOR can read (ADR-026).
+     - In an archived repository, definitions cannot be changed and no events are produced. The check uses a row lock, as in the other settings services.
+     - At most 20 webhooks per repository.
+  3. **Targets (SSRF).** A webhook makes the server send requests to an address someone typed, so it must not become a way into the server's own or internal networks.
+     - **Off by default.** In the admin panel, "Webhook targets" has two parts:
+       - "allow public addresses" (one switch);
+       - a list of internal targets (host name, `*.suffix` or IP/CIDR, note, "allow plain HTTP").
+       While the switch is off and the list is empty, no webhook can be added.
+     - **Public addresses** are those outside private, shared and reserved ranges: RFC 1918, `100.64.0.0/10`, `fc00::/7`, documentation and benchmark ranges. With the switch on, public addresses are allowed over `https` only.
+     - **Private addresses** are allowed only through an entry in the internal list.
+     - **Always refused, whatever the list says:** loopback, link-local (`169.254.0.0/16`, `fe80::/10`, which includes the cloud metadata addresses), `0.0.0.0/8`, `::`, multicast, broadcast, IPv4-mapped forms of all of these, and the subnets of the API container's own network interfaces (database and internal networks).
+     - **Checked at connection time.** The name is resolved when the request is made, and every resolved address is checked before the connection uses it (a `lookup` hook on `http.request`), so DNS rebinding does not work.
+     - Redirects are not followed; a 3xx is recorded as a failed delivery.
+     - TLS verification cannot be turned off. An internal CA comes in through `NODE_EXTRA_CA_CERTS` (ADR-056 §8).
+     - The same check runs when a webhook is saved and on every delivery, because the admin setting can change in between.
+     - CIDR matching uses Node's `net.BlockList`; no new dependency.
+  4. **Network.** In production, `api` joins a separate `egress-hooks` network (Linux bridge `tayyar-hooks`). The INSTALL guide gives a `DOCKER-USER` firewall rule with the same method as `egress-smtp` (ADR-056 §13). The application check and the firewall back each other up. The development compose file has no egress network; `pnpm dev` runs on the host.
+  5. **Events (v1).**
+     - `push`: branch and tag create, update, delete and force push, including web edits, web merges, branch API changes and tags made by releases. The payload carries the first 20 commits and the total count.
+     - `pull_request`: `opened`, `edited`, `closed`, `reopened`, `merged`, `synchronize`, `ready_for_review`, `converted_to_draft`.
+     - `pull_request_review`: `submitted`, `dismissed`.
+     - `issues`: `opened`, `edited`, `closed`, `reopened`, `labeled`, `unlabeled`, `assigned`, `unassigned`.
+     - `comment`: conversation comments on issues and pull requests (`created`, `edited`, `deleted`).
+     - `release`: `published`, `edited`, `deleted`.
+     - `status`: built-in CI and external statuses.
+     - `ping`: sent on creation and by "send test".
+     - A new webhook subscribes to `push` only. The repository visibility, and the actor as a user reference, are always in the payload.
+  6. **Events are emitted where they happen, without an event bus.** A `WebhookEmitter.emit(tx, repositoryId, event, data)` is called next to the existing notification calls, inside the same transaction. It writes one `webhook_events` row and one `webhook_deliveries` row for each active webhook that subscribes to the event. If no webhook matches, it writes nothing: one indexed query and no Git work. ADR-018 stays Proposed. One more direct call beside `NotificationWriter` is cheaper than introducing a bus for it.
+  7. **Payload.**
+     - Our own documented and versioned schema (`schemaVersion: 1`, zod in `@tayyar/shared`), reusing the API DTOs for users, repositories, pull requests, issues and releases. No email addresses, tokens or secrets.
+     - The final body is rendered by the sender, not inside the transaction. For `push`, the commit list needs Git, and a push must not wait for it. The rendered body is stored on the event, so retries and redeliveries send exactly the same bytes.
+     - The body is at most 256 KB; the commit list is cut to fit.
+     - Not GitHub-compatible: GitHub's field meanings do not match our model, and copying them would make another product's format a contract we must keep.
+  8. **Signature.**
+     - Headers:
+       - `Content-Type: application/json`, `User-Agent: Tayyar-Hookshot/<version>`;
+       - `X-Tayyar-Event`, `X-Tayyar-Delivery` (UUID), `X-Tayyar-Hook` (webhook id);
+       - `X-Tayyar-Timestamp` (Unix seconds);
+       - `X-Tayyar-Signature-256: sha256=<hex HMAC-SHA256(secret, timestamp + "." + body)>`.
+     - Including the timestamp in the signature lets the receiver reject old replays.
+     - The docs give a verification example (Node, Python, shell with `openssl`), and a test runs it against a real delivery.
+  9. **Secret.**
+     - The platform generates it: 32 random bytes, base64url. It is shown once on creation and on regeneration, then only as "set". Users cannot enter their own (no weak secrets).
+     - It is stored with AES-256-GCM. The key is derived from `MFA_ENCRYPTION_KEY` with HKDF (info `tayyar webhook_secret v1`), with a `key_id` column as for CI secrets. `mfa-rekey` re-encrypts webhook secrets as well, so no new secret file is needed and the key kept for DR covers them.
+     - The secret never appears in logs, audit metadata or delivery records.
+  10. **Delivery.**
+      - The sender is an in-process job, registered with the scheduler like `email-sender`. It runs every 5 s, takes at most 20 deliveries per run and sends at most 5 at once. It leases rows with `UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED)` and sends outside any transaction.
+      - Limits: connection 5 s, total 10 s, at most 16 KB of the response read and 4 KB stored.
+      - `2xx` is success. Anything else, a network error or a refused target is retried after 1 min, 5 min, 30 min, 2 h and 6 h (6 attempts in all), then the delivery is `FAILED`.
+      - A refused target or a TLS error is recorded with a short reason code, never with a stack trace.
+      - Order between deliveries is not guaranteed; receivers use the delivery timestamp.
+      - If a webhook has more than 1 000 pending deliveries, new ones are written as `SKIPPED` and the webhook shows as failing.
+      - Redelivery creates a new delivery of the same event.
+      - Events and deliveries are kept for 30 days; the hourly cleanup removes them under its own advisory lock.
+      - A failing or slow receiver never blocks a push, merge or any other user action: the only work in the user's transaction is the insert in item 6.
+  11. **External commit statuses.**
+      - Endpoint: `POST /api/v1/repos/:ns/:repo/statuses/:sha` with `{state: pending|success|failure|error, context, description?, targetUrl?}`. The limits are the ones the `commit_statuses` table already enforces: context 1–100, description ≤ 140, target URL `http(s)` ≤ 2 048.
+      - Permission: new `commit_status.write` = DEVELOPER. A session can call it too.
+      - New PAT scope `repository:status`. A route can declare that this scope is enough for its write method, so a CI token with only `repository:status` can post statuses and nothing else. The guard otherwise keeps requiring `api:write` for writes, and `api:write` also satisfies this route.
+      - Service accounts stay ordinary users: an ADMIN creates a user such as `ci-bot`, adds it to the repository as DEVELOPER and creates a token with only `repository:status`.
+      - `sha` must be a commit in the repository, checked through the Git engine.
+      - **Reserved contexts:** `ci` and `ci/…` belong to the built-in CI. An external writer gets `409 status_context_reserved`, so a token cannot fake a passing built-in check.
+      - The existing read endpoints stay. The external statuses appear next to CI statuses on pull requests and in commit lists, and can be named in required checks; the combined status rules of ADR-060 do not change.
+      - At most 50 contexts per commit and 100 records per context (older records are removed).
+      - `targetUrl` is shown only as an `http(s)` link with `rel="noopener noreferrer"`.
+  12. **Audit.**
+      - Actions: `webhook.created`, `webhook.updated`, `webhook.deleted`, `webhook.secret_regenerated`, `webhook.redelivered`, `admin.webhook_targets.updated`.
+      - Metadata holds only the URL's scheme and host; the path and query can carry tokens.
+      - Deliveries and status writes stay in their own tables, not the audit log (volume). The status record keeps the writing user.
+  13. **Interface.**
+      - Repository settings get "Webhooks": list, add and edit, recent deliveries, request and response view, redeliver, send test.
+      - The admin panel gets "Webhook targets".
+      - The layout is shown to the product owner as visual options before it is built (ADR-055 method).
+      - Texts in Turkish and English. API errors are stable codes translated in the web app.
+- **Alternatives:**
+  - No target restriction, or banning only private addresses: the first is open to SSRF, and the second blocks internal tools.
+  - Allowing public addresses by default: one wrong switch in a fresh install would turn the server into a request relay. Off until an administrator decides is safer, and costs one click.
+  - A separate sender service or container: an extra component on a single server (ADR-002).
+  - A queue such as Redis or BullMQ (ADR-019): the outbox pattern already works for email.
+  - An event bus (`@nestjs/event-emitter`): events would leave the transaction, so a delivery could be lost or sent for a rolled-back change.
+  - Rendering the payload inside the transaction: a push would wait for `git log`.
+  - Letting users enter their own secret: risk of weak secrets.
+  - GitHub payload compatibility: an external contract we do not control.
+  - Reusing `api:write` for status tokens: a leaked CI token could change anything the user can.
+  - Letting external writers use `ci/…`: a passing built-in check could be faked.
+- **Consequences:**
+  - New tables: `webhooks`, `webhook_events`, `webhook_deliveries`, plus the webhook target settings (`webhook_settings` single row, `webhook_allowed_targets`).
+  - New permissions `webhook.manage` and `commit_status.write`, and the PAT scope `repository:status` with a guard change. No new npm dependency (Node `http`, `https`, `dns`, `net`, `crypto`).
+  - Compose network `egress-hooks` and a firewall rule.
+  - `RefUpdatesService` and the release and tag services report tag changes to the emitter.
+  - Updated docs: SYSTEM_ARCHITECTURE (out-of-scope list and the new module), DATABASE_DESIGN, SECURITY_ARCHITECTURE (§3 new threat T19 SSRF, §4.2, §5.4, §9 egress, §10), INSTALL, RUNBOOK and the API reference.
+  - Backup and restore do not change: everything is in the database, and webhook secrets come back with the MFA key.
+  - ADR-059 is superseded by this ADR.
