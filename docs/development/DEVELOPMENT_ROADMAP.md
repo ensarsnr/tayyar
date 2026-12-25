@@ -166,6 +166,11 @@ flowchart LR
 - **Exit criterion:** V1–V10 ([plan](PHASE_22_IMPLEMENTATION_PLAN.md)); a vulnerable version produces an alert, a fixed version does not; upload without internet; a corrupt/malicious file or archive does not crash it; the flow in the smoke test, 0 CSP violations.
 - **Decision (2026-12-14):** The next item in #20 with the approval of Phase 21 ([ADR-074](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-074)); both paths for Q9, a separate Security tab and a MAINTAINER+ notification for high/critical were chosen by the product owner. Plan approved (2026-12-14). Implemented, test report: [PHASE_22_TEST_REPORT](PHASE_22_TEST_REPORT.md); approved by the product owner (2026-12-14: "ok, start, I approve").
 
+### Phase 23: Webhooks and external commit statuses (tayyar issue #7, proposed)
+- **Scope:** Repository webhooks with signed JSON deliveries, a delivery log, retries and redelivery; an administrator setting for allowed targets (off by default, SSRF guard); an API for external systems to write commit statuses with a token scope that allows only that
+- **Exit criterion:** V1–V10 ([plan](PHASE_23_IMPLEMENTATION_PLAN.md))
+- **Decision (2026-12-25):** Proposed after the public release as the next phase ([ADR-087](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-087), revising ADR-059); waits for the product owner's approval of the plan.
+
 ## 4. Development flow (for this project's own repository)
 
 - **Branch model:** Trunk-based. `main` is protected. Work is done on `feat/…`, `fix/…`, `docs/…` branches and merged through a PR.
