@@ -216,6 +216,12 @@ model User {
   securityAlertsDismissed SecurityAlert[]  @relation("SecurityAlertDismissedBy")
   advisoryImports         AdvisorySource[]
 
+  webhooksCreated       Webhook[]
+  webhookEvents         WebhookEvent[]
+  webhookTargets        WebhookAllowedTarget[]
+  webhookSettings       WebhookSettings[]
+  commitStatusesWritten CommitStatus[]
+
   @@map("users")
 }
 
@@ -320,11 +326,13 @@ model Repository {
 
   mentions Mention[]
 
-  dependencies   RepositoryDependency[]
-  dependencyScan DependencyScanRepo?
-  securityAlerts SecurityAlert[]
+  dependencies    RepositoryDependency[]
+  dependencyScan  DependencyScanRepo?
+  securityAlerts  SecurityAlert[]
   deployTargets   DeployTarget[]
   deployLinkCodes DeployLinkCode[]
+  webhooks        Webhook[]
+  webhookEvents   WebhookEvent[]
 
   @@unique([namespaceId, activeSlug])
   @@map("repositories")
@@ -1097,28 +1105,28 @@ model PullRequestIssueLink {
 
 /// One commit, one run (§3). Number per repository (next_ci_run_number).
 model CiRun {
-  id            String    @id @default(uuid(7)) @db.Uuid
-  repositoryId  String    @map("repository_id") @db.Uuid
-  number        Int
+  id                String    @id @default(uuid(7)) @db.Uuid
+  repositoryId      String    @map("repository_id") @db.Uuid
+  number            Int
   /// full commit id, 40 or 64 hex (CHECK)
-  sha           String
+  sha               String
   /// branch name without refs/heads/
-  branch        String
+  branch            String
   /// commit subject when the run was created (the commit may later be gone)
-  title         String    @default("")
-  event         CiEvent
-  pullRequestId String?   @map("pull_request_id") @db.Uuid
+  title             String    @default("")
+  event             CiEvent
+  pullRequestId     String?   @map("pull_request_id") @db.Uuid
   /// pusher, PR author or who asked for the re-run
-  triggeredById String    @map("triggered_by_id") @db.Uuid
-  state         CiState   @default(QUEUED)
+  triggeredById     String    @map("triggered_by_id") @db.Uuid
+  state             CiState   @default(QUEUED)
   /// `.tayyar/ci.yml` problem as a code (ADR-084; older rows: a Turkish sentence); the run has no jobs then
-  configError   String?   @map("config_error")
+  configError       String?   @map("config_error")
   /// the code's values (line, path, key…), worded by the web
-  configErrorParams Json? @map("config_error_params")
-  rerunOfId     String?   @map("rerun_of_id") @db.Uuid
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  startedAt     DateTime? @map("started_at") @db.Timestamptz(6)
-  finishedAt    DateTime? @map("finished_at") @db.Timestamptz(6)
+  configErrorParams Json?     @map("config_error_params")
+  rerunOfId         String?   @map("rerun_of_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt         DateTime? @map("started_at") @db.Timestamptz(6)
+  finishedAt        DateTime? @map("finished_at") @db.Timestamptz(6)
 
   repository    Repository     @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
   pullRequest   PullRequest?   @relation(fields: [pullRequestId], references: [id], onDelete: SetNull)
@@ -1267,13 +1275,17 @@ model CommitStatus {
   description  String            @default("")
   targetUrl    String?           @map("target_url")
   ciJobId      String?           @map("ci_job_id") @db.Uuid
+  /// who wrote it through the status API (ADR-087 §11); null for the built-in CI
+  createdById  String?           @map("created_by_id") @db.Uuid
   createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
 
   repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
   ciJob      CiJob?     @relation(fields: [ciJobId], references: [id], onDelete: SetNull)
+  createdBy  User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([repositoryId, sha, context, createdAt(sort: Desc)])
   @@index([ciJobId])
+  @@index([createdById])
   @@map("commit_statuses")
 }
 
@@ -1575,20 +1587,20 @@ model SecurityAdvisoryPackage {
 /// Where an ecosystem's advisories came from, and when (ADR-074 §2).
 model AdvisorySource {
   /// `npm` | `PyPI` (CHECK)
-  ecosystem     String    @id
+  ecosystem       String    @id
   /// online | upload | cli (CHECK); null: never imported
-  source        String?
+  source          String?
   /// HTTP validators of the last online download
-  etag          String?
-  lastModified  String?   @map("last_modified")
-  importedAt    DateTime? @map("imported_at") @db.Timestamptz(6)
-  importedById  String?   @map("imported_by_id") @db.Uuid
-  advisoryCount Int       @default(0) @map("advisory_count")
-  lastAttemptAt DateTime? @map("last_attempt_at") @db.Timestamptz(6)
+  etag            String?
+  lastModified    String?   @map("last_modified")
+  importedAt      DateTime? @map("imported_at") @db.Timestamptz(6)
+  importedById    String?   @map("imported_by_id") @db.Uuid
+  advisoryCount   Int       @default(0) @map("advisory_count")
+  lastAttemptAt   DateTime? @map("last_attempt_at") @db.Timestamptz(6)
   /// reason of the last failed attempt as a code (ADR-084; older rows: a Turkish sentence), <= 500 (CHECK); never archive content
-  lastError     String?   @map("last_error")
+  lastError       String?   @map("last_error")
   /// the code's values (HTTP status…), worded by the web
-  lastErrorParams Json?   @map("last_error_params")
+  lastErrorParams Json?     @map("last_error_params")
 
   importedBy User? @relation(fields: [importedById], references: [id], onDelete: SetNull)
 
@@ -1673,4 +1685,121 @@ model SecurityAlert {
   @@index([state, severity])
   @@index([dismissedById])
   @@map("security_alerts")
+}
+
+// ---------- Phase 23: webhooks (ADR-087) ----------
+
+/// The administrator's switch for public targets (§3). A single row, id = 1 (CHECK).
+model WebhookSettings {
+  id          Int      @id @default(1)
+  allowPublic Boolean  @default(false) @map("allow_public")
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([updatedById])
+  @@map("webhook_settings")
+}
+
+/// Internal targets an administrator allowed (§3): a host, a `*.suffix` or a subnet.
+model WebhookAllowedTarget {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  /// normalized: lower-case host, suffix without `*.`, or `address/prefix`
+  pattern     String   @unique
+  /// host | suffix | cidr (CHECK)
+  kind        String
+  allowHttp   Boolean  @default(false) @map("allow_http")
+  note        String   @default("")
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([createdById])
+  @@map("webhook_allowed_targets")
+}
+
+/// A repository webhook (§1–2). The secret is stored only encrypted (§9).
+model Webhook {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  repositoryId     String   @map("repository_id") @db.Uuid
+  /// http(s), at most 2 048 characters (CHECK); may carry a token in its path
+  url              String
+  /// subscribed events, non-empty, from the fixed list (CHECK)
+  events           String[]
+  active           Boolean  @default(true)
+  secretCiphertext Bytes    @map("secret_ciphertext")
+  secretKeyId      String   @map("secret_key_id")
+  createdById      String?  @map("created_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  repository Repository        @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  createdBy  User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  deliveries WebhookDelivery[]
+
+  @@index([repositoryId])
+  @@index([createdById])
+  @@map("webhooks")
+}
+
+/// Something that happened in a repository, written in the business
+/// transaction (§6). `body` is rendered by the sender on first delivery (§7)
+/// and reused by retries and redeliveries.
+model WebhookEvent {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  repositoryId String    @map("repository_id") @db.Uuid
+  /// push | pull_request | pull_request_review | issues | comment | release | status | ping (CHECK)
+  event        String
+  action       String?
+  /// what the renderer needs (ids, before/after, ref); no secrets
+  data         Json
+  body         Bytes?
+  renderedAt   DateTime? @map("rendered_at") @db.Timestamptz(6)
+  actorId      String?   @map("actor_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  repository Repository        @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  actor      User?             @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  deliveries WebhookDelivery[]
+
+  @@index([repositoryId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("webhook_events")
+}
+
+/// One attempt chain of one event to one webhook (§10). Only short error
+/// codes are stored, never exception text.
+model WebhookDelivery {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  webhookId       String    @map("webhook_id") @db.Uuid
+  eventId         String    @map("event_id") @db.Uuid
+  /// PENDING | SUCCEEDED | FAILED | SKIPPED (CHECK)
+  status          String    @default("PENDING")
+  attempts        Int       @default(0)
+  nextAttemptAt   DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  /// headers of the last attempt (the signature included; never the secret)
+  requestHeaders  Json?     @map("request_headers")
+  responseStatus  Int?      @map("response_status")
+  responseHeaders Json?     @map("response_headers")
+  /// at most 4 KB (CHECK)
+  responseBody    String?   @map("response_body")
+  durationMs      Int?      @map("duration_ms")
+  errorCode       String?   @map("error_code")
+  redeliveryOfId  String?   @map("redelivery_of_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  finishedAt      DateTime? @map("finished_at") @db.Timestamptz(6)
+
+  webhook      Webhook           @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  event        WebhookEvent      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  redeliveryOf WebhookDelivery?  @relation("WebhookRedelivery", fields: [redeliveryOfId], references: [id], onDelete: SetNull)
+  redeliveries WebhookDelivery[] @relation("WebhookRedelivery")
+
+  @@index([status, nextAttemptAt])
+  @@index([webhookId, createdAt(sort: Desc)])
+  @@index([eventId])
+  @@index([redeliveryOfId])
+  @@map("webhook_deliveries")
 }

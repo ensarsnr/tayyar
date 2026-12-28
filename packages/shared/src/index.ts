@@ -31,3 +31,4 @@ export * from './insights.js';
 export * from './device-link.js';
 export * from './deploy.js';
 export * from './locale.js';
+export * from './webhook.js';
