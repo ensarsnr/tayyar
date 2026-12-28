@@ -68,7 +68,28 @@ When something happens in a repository, Tayyar sends a signed HTTP request to th
 
 ## 3. Test runs
 
-(filled below)
+All on the development machine (macOS, Node 24), 2026-12-28, the HTTPS staging stack rebuilt from this branch.
+
+| Check | Result |
+|---|---|
+| `pnpm lint` (oxlint, forbidden APIs) | 0 errors; no new warnings |
+| `pnpm typecheck` | 0 errors |
+| API unit | 865 passed (was 750; +115: target policy 74, guarded HTTP client 11, secrets 3, payload 3, RBAC matrix, admin route coverage, scopes) |
+| Shared | 434 passed (+5) |
+| Web (jsdom) | 575 passed (+12: settings list, new and detail pages, admin page, menu) |
+| Runner, git-ssh, scripts | 75 passed (unchanged) |
+| API e2e, `webhooks.e2e-spec.ts` alone | 17/17, several times |
+| API e2e, full suite | 806 tests (804 run, 2 skipped as before). Six full runs, each finding fixed before the next (§4): the last two runs clean (804/804); one run between them had 6 failures, all in the serial e-mail files (below) |
+| `pnpm build` | passes; the new routes `settings/hooks/new` and `settings/hooks/[id]` are built |
+| Staging | the images rebuilt from this branch; the migration `20261228130000_phase23_webhooks` applied; API healthy; `WebhooksModule` and the routes registered |
+| Browser smoke test on HTTPS staging | **58/58**, exit 0, **0 CSP violations**. The new step: refused while the administrator allowed nothing (the expected 409 is the only one), a target added, the webhook created with its secret shown once, the ping tried by the real sender every 5 s and its failure shown with a reason (staging has no way out), no token from the URL on screen, deleted, target removed |
+| Firewall script | run in a throwaway Linux container with `NET_ADMIN`: the expected `tayyar-smtp` rules for `HOOKS_ALLOW` and `HOOKS_PUBLIC=yes`; a malformed `HOOKS_ALLOW` refused before any rule changed |
+
+**The serial e-mail failures, not explained.** One full run had 6 failures, all in the three `*.serial.e2e-spec.ts` files that send e-mail: the mail a test queued and sent had not reached the test SMTP server when it was looked for. An earlier run had one similar failure ("a comment notifies by e-mail"), and one `500` when opening a pull request in `notification-email.serial`.
+- These files run after every other file, one at a time. They send only their own rows (others' rows are pushed an hour ahead first). This phase changes nothing in the e-mail path.
+- With the server's error log captured in that file, the next two full runs passed completely, so the `500` was not caught.
+- A full run of clean `main` on the same machine, for comparison, passed (786/786), once.
+- So it cannot be said yet whether this is the machine's load (the staging stack and builds were running alongside) or something this branch makes more likely. **To watch in CI**, where the e2e job runs on a quiet machine.
 
 ## 4. Known limitations and findings
 

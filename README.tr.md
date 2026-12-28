@@ -84,10 +84,10 @@ Son komutun yazdırdığı aktivasyon bağlantısını açın, parolanızı beli
 
 | Takım | Sayı | Neye karşı çalışır |
 | --- | --- | --- |
-| API uçtan uca | 786 | Gerçek PostgreSQL, gerçek `git`; bağlama betikleri için gerçek `sh` ve `curl` |
-| API birim | 750 | |
-| Web | 563 | jsdom altında bileşenler |
-| Shared | 429 | |
+| API uçtan uca | 806 | Gerçek PostgreSQL, gerçek `git`; bağlama betikleri için gerçek `sh` ve `curl` |
+| API birim | 865 | |
+| Web | 575 | jsdom altında bileşenler |
+| Shared | 434 | |
 | Runner, git-ssh, betikler | 75 | |
 | Tarayıcı duman testi | 57 adım | Üretim ayarlı yığına karşı HTTPS üzerinden headless Chrome; SSH, Pages ve CI dahil |
 
