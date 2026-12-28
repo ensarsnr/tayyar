@@ -50,7 +50,7 @@ export class WebhookPayloadRenderer {
   private async pushCommits(repositoryId: string, data: JsonObject): Promise<JsonObject> {
     const before = String(data.before);
     const after = String(data.after);
-    const repoUrl = String((data.repository as JsonObject | undefined)?.url ?? '');
+    const repoUrl = typeof (data.repository as JsonObject | undefined)?.url === 'string' ? ((data.repository as JsonObject).url as string) : '';
     const empty = { commits: [], totalCommits: 0, headCommit: null };
     if (!(await this.storage.exists(repositoryId))) return empty;
     const gitDir = this.storage.pathFor(repositoryId);

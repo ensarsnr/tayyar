@@ -18,6 +18,12 @@ import { PrismaService } from '../../src/core/prisma/prisma.service.js';
 import type { SystemRole, User, UserStatus } from '../../src/generated/prisma/client.js';
 import { PasswordService } from '../../src/modules/auth/password.service.js';
 import { SESSION_COOKIE, SessionService } from '../../src/modules/auth/session.service.js';
+import { WebhookSenderJobs } from '../../src/modules/webhooks/webhook-sender.jobs.js';
+
+/** The sender without its interval; sendNow() still works. */
+class QuietWebhookSender extends WebhookSenderJobs {
+  override onApplicationBootstrap(): void {}
+}
 
 /** First entry of APP_ORIGINS in .env / .env.example. */
 export const ORIGIN = 'http://127.0.0.1:3000';
@@ -49,7 +55,7 @@ export interface TestApp {
 export async function createTestApp(
   config: Partial<AppConfig> = {},
   logger: LoggerService | false = false,
-  opts: { internal?: boolean } = {},
+  opts: { internal?: boolean; providers?: { provide: unknown; useValue: unknown }[]; webhookSender?: boolean } = {},
 ): Promise<TestApp> {
   loadRootEnv();
   const clock = new TestClock();
@@ -60,12 +66,16 @@ export async function createTestApp(
   // CODE_SEARCH_ENABLED: off unless a suite turns it on. Every app shares the test database but has its
   // own Git storage: an app indexing another app's repository would find no disk and mark it failed.
   // DEPENDENCY_SCAN_ENABLED, ADVISORY_SYNC_ENABLED: the same, and no download from the internet.
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  let builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(APP_CONFIG)
     .useValue(Object.freeze({ ...loadConfig(), GIT_STORAGE_ROOT: gitRoot, MFA_ENABLED: true, MFA_ENFORCE: true, CODE_SEARCH_ENABLED: false, DEPENDENCY_SCAN_ENABLED: false, ADVISORY_SYNC_ENABLED: false, ...config }))
     .overrideProvider(CLOCK)
-    .useValue(clock)
-    .compile();
+    .useValue(clock);
+  for (const p of opts.providers ?? []) builder = builder.overrideProvider(p.provide).useValue(p.useValue);
+  // Webhook deliveries are one table shared by every test file, and a sender claims every due row:
+  // only files that ask for it get the interval (they call sendNow() themselves anyway).
+  if (!opts.webhookSender) builder = builder.overrideProvider(WebhookSenderJobs).useClass(QuietWebhookSender);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger });
   configureApp(app);
   await app.init();

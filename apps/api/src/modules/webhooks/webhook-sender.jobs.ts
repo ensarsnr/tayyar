@@ -7,7 +7,7 @@ import { APP_CONFIG } from '../../core/config/config.module.js';
 import type { AppConfig } from '../../core/config/env.js';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
 import { safePost, type Resolver, type SafeLimits, type SafeResponse } from './safe-http.js';
-import { checkTarget, type TargetPolicy } from './target-policy.js';
+import { checkTarget, type TargetPolicy, type TargetVerdict } from './target-policy.js';
 import { WebhookPayloadRenderer, signature } from './webhook-payload.js';
 import { decryptWebhookSecret } from './webhook-secret.js';
 import { WebhookTargetsService } from './webhook-targets.service.js';
@@ -26,11 +26,23 @@ export interface SendPassResult {
   failed: number;
 }
 
-/** Test seams: a resolver for test host names and shorter limits. */
+/**
+ * Test seams, set only by code through dependency injection (the module
+ * provides `{}`; no configuration value reaches them): a resolver for test
+ * host names, shorter limits, and the loopback addresses a test receiver
+ * listens on, which the target policy otherwise always refuses.
+ */
 export const WEBHOOK_HTTP_OPTIONS = Symbol('WEBHOOK_HTTP_OPTIONS');
 export interface WebhookHttpOptions {
   resolver?: Resolver;
   limits?: Partial<SafeLimits>;
+  testReceiverAddresses?: readonly string[];
+}
+
+/** The target check with the test seam applied (ADR-087 §3). */
+export function targetVerdict(http: WebhookHttpOptions, url: URL, address: string, policy: TargetPolicy): TargetVerdict {
+  if (http.testReceiverAddresses?.includes(address)) return { ok: true };
+  return checkTarget(url, address, policy);
 }
 
 /**
@@ -124,7 +136,7 @@ export class WebhookSenderJobs implements OnApplicationBootstrap {
       'x-tayyar-signature-256': signature(secret, timestamp, body),
     };
     const url = new URL(row.webhook.url);
-    const response = await safePost({ url, headers, body }, (address) => checkTarget(url, address, policy), this.http);
+    const response = await safePost({ url, headers, body }, (address) => targetVerdict(this.http, url, address, policy), { resolver: this.http.resolver, limits: this.http.limits });
     const ok = response.ok && response.status >= 200 && response.status < 300;
     if (ok) return this.finish(id, attempts, 'SUCCEEDED', { headers, response });
     if (attempts >= MAX_ATTEMPTS) return this.finish(id, attempts, 'FAILED', { headers, response });

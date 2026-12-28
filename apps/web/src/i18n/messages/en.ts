@@ -52,6 +52,7 @@ export const en: Messages = {
     projects: "Projects",
     maintenance: "Maintenance",
     ci: "CI",
+    webhooks: "Webhook targets",
     repos: "Deleted repositories",
     audit: "Audit log",
   },

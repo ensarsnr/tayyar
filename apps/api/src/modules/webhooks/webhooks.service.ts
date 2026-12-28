@@ -23,10 +23,10 @@ import { AuditService, type AuditActor } from '../audit/audit.service.js';
 import type { ResourceGrant } from '../rbac/permission.guard.js';
 import type { ResolvedRepository } from '../repositories/repository.resolver.js';
 import { systemResolver } from './safe-http.js';
-import { checkTarget, normalizeHost, policyAllowsAnything } from './target-policy.js';
+import { normalizeHost, policyAllowsAnything } from './target-policy.js';
 import { WebhookEmitter } from './webhook-emitter.js';
 import { encryptWebhookSecret, generateWebhookSecret } from './webhook-secret.js';
-import { WEBHOOK_HTTP_OPTIONS, type WebhookHttpOptions } from './webhook-sender.jobs.js';
+import { targetVerdict, WEBHOOK_HTTP_OPTIONS, type WebhookHttpOptions } from './webhook-sender.jobs.js';
 import { WebhookTargetsService } from './webhook-targets.service.js';
 
 type Grant = ResourceGrant<ResolvedRepository>;
@@ -225,7 +225,7 @@ export class WebhooksService {
       if (addresses.length === 0) throw new BadRequestException('webhook_url_unresolvable');
     }
     for (const address of addresses) {
-      const verdict = checkTarget(url, address, policy);
+      const verdict = targetVerdict(this.http, url, address, policy);
       if (!verdict.ok) throw new BadRequestException(verdict.reason);
     }
   }

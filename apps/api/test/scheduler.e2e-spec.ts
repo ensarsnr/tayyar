@@ -222,9 +222,9 @@ describe('Scheduled cleanup (e2e)', () => {
 
   it('SCHEDULER_ENABLED=false registers no interval; true registers one', async () => {
     expect(t.app.get(SchedulerRegistry).getIntervals()).toEqual([]);
-    const enabled = await createTestApp({ SCHEDULER_ENABLED: true });
+    const enabled = await createTestApp({ SCHEDULER_ENABLED: true }, false, { webhookSender: true });
     try {
-      expect(enabled.app.get(SchedulerRegistry).getIntervals().sort()).toEqual(['alerts', 'archive-cache', 'audit-seal', 'audit-verify', 'cleanup', 'reconcile', 'repo-maintenance', 'repository-trash']);
+      expect(enabled.app.get(SchedulerRegistry).getIntervals().sort()).toEqual(['alerts', 'archive-cache', 'audit-seal', 'audit-verify', 'cleanup', 'reconcile', 'repo-maintenance', 'repository-trash', 'webhook-sender']);
     } finally {
       await enabled.close();
     }

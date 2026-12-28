@@ -56,6 +56,7 @@ export const tr = {
     projects: "Projeler",
     maintenance: "Bakım",
     ci: "CI",
+    webhooks: "Webhook hedefleri",
     repos: "Silinen repolar",
     audit: "Denetim kayıtları",
   },

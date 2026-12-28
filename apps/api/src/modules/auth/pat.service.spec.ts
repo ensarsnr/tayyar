@@ -16,4 +16,12 @@ describe('scopeSatisfies', () => {
     expect(scopeSatisfies(['repository:write'], 'api:write')).toBe(false);
     expect(scopeSatisfies([], 'api:read')).toBe(false);
   });
+
+  it('repository:status allows nothing but itself (ADR-087 §11)', () => {
+    expect(scopeSatisfies(['repository:status'], 'repository:status')).toBe(true);
+    for (const other of ['api:read', 'api:write', 'repository:read', 'repository:write'] as const) {
+      expect(scopeSatisfies(['repository:status'], other)).toBe(false);
+    }
+    expect(scopeSatisfies(['repository:write', 'api:write'], 'repository:status')).toBe(false);
+  });
 });

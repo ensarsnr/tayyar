@@ -15,13 +15,14 @@ import { AdminPagesController } from '../pages/pages.controller.js';
 import { SecurityAdminController } from '../security-alerts/security-alerts.controller.js';
 import { AdminReposController } from '../repositories/admin-repos.controller.js';
 import { AdminUsersController } from '../users/admin-users.controller.js';
+import { WebhookAdminController } from '../webhooks/webhooks.controller.js';
 
 /**
  * P9-11 regression (SECURITY §5.4, §6): every /api/v1/admin route names its
  * system roles, none is public or reachable with a PAT, and AUDITOR is
  * read-only except for the writes listed here on purpose.
  */
-const CONTROLLERS = [AdminUsersController, AdminReposController, AuditLogsController, AdminSystemController, AdminEmailController, AdminMaintenanceController, AlertsController, CiAdminController, AdminPagesController, CodeSearchAdminController, SecurityAdminController];
+const CONTROLLERS = [AdminUsersController, AdminReposController, AuditLogsController, AdminSystemController, AdminEmailController, AdminMaintenanceController, AlertsController, CiAdminController, AdminPagesController, CodeSearchAdminController, SecurityAdminController, WebhookAdminController];
 /** Audit chain verification only reads the log and records its result. */
 const AUDITOR_WRITES = new Set(['AuditLogsController.verify']);
 

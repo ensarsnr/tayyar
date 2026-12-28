@@ -1,6 +1,6 @@
 import type { SessionInfo } from "@tayyar/shared";
 import type { ReactNode } from "react";
-import { ClockIcon, HistoryIcon, HomeIcon, PersonIcon, PlayIcon, ProjectIcon, TrashIcon } from "@/components/icons";
+import { ClockIcon, GlobeIcon, HistoryIcon, HomeIcon, PersonIcon, PlayIcon, ProjectIcon, TrashIcon } from "@/components/icons";
 import type { Messages } from "@/i18n";
 
 type Role = SessionInfo["user"]["systemRole"];
@@ -28,6 +28,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { key: "projects", id: "projects", href: "/admin/projects", icon: <ProjectIcon />, roles: ["ADMIN", "AUDITOR"] },
   { key: "maintenance", id: "maintenance", href: "/admin/maintenance", icon: <ClockIcon />, roles: ["ADMIN", "AUDITOR"] },
   { key: "ci", id: "ci", href: "/admin/ci", icon: <PlayIcon />, roles: ["ADMIN", "AUDITOR"] },
+  { key: "webhooks", id: "webhooks", href: "/admin/webhooks", icon: <GlobeIcon />, roles: ["ADMIN", "AUDITOR"] },
   { key: "repos", id: "repos", href: "/admin/repos", icon: <TrashIcon />, roles: ["ADMIN"] },
   { key: "audit", id: "audit", href: "/admin/audit", icon: <HistoryIcon />, roles: ["ADMIN", "AUDITOR"] },
 ];

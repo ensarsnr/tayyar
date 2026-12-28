@@ -2,7 +2,7 @@
 
 import { NAMESPACE_PATHS, adminTemplatePath, type CreatableNamespace, type Refs, type Repository, type TemplateScope } from "@tayyar/shared";
 
-type Permission = "repository.settings" | "branch_protection.manage" | "repository.archive" | "repository.transfer" | "repository.delete" | "member.manage";
+type Permission = "repository.settings" | "branch_protection.manage" | "repository.archive" | "repository.transfer" | "repository.delete" | "member.manage" | "webhook.manage";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { Alert, Button, Card, DangerZone, Field, inputClass } from "@/components/ui";
@@ -14,6 +14,7 @@ import { RepoHeader, canManage } from "../repo-header";
 import { BranchProtectionSettings } from "./branch-protection";
 import { CiSecrets } from "./ci-secrets";
 import { DeployTargets } from "./deploy-targets";
+import { Webhooks } from "./webhooks";
 import { PagesSettings } from "./pages-settings";
 import { Collaborators } from "./collaborators";
 import { useMessages, type Messages } from "@/i18n";
@@ -37,7 +38,8 @@ export function RepoSettings() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const t = useMessages().settings.repo;
+  const messages = useMessages();
+  const t = messages.settings.repo;
   const notFound = t.notFound;
 
   const load = useCallback(() => {
@@ -181,6 +183,7 @@ export function RepoSettings() {
     { id: "ek-erisimler", label: t.collaborators, show: allowed("member.manage") },
     { id: "ci-secretlari", label: t.ciSecrets, show: can("repository.settings") },
     { id: "sunucular", label: t.servers, show: can("repository.settings") },
+    { id: "webhooklar", label: messages.settings.webhooks.title, show: can("webhook.manage") },
     { id: "guvenlik", label: t.security, show: can("repository.settings") },
     { id: "tehlikeli-bolge", label: t.dangerZone, danger: true, show: allowed("repository.archive") || allowed("repository.transfer") || allowed("repository.delete") },
   ]
@@ -282,6 +285,13 @@ export function RepoSettings() {
             <Anchor id="sunucular">
               {/* ADR-082 */}
               <DeployTargets repo={repo} branches={branches} />
+            </Anchor>
+          )}
+
+          {can("webhook.manage") && (
+            <Anchor id="webhooklar">
+              {/* ADR-087 */}
+              <Webhooks repo={repo} />
             </Anchor>
           )}
 
