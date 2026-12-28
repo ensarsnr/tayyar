@@ -90,6 +90,9 @@ All on the development machine (macOS, Node 24), 2026-12-28, the HTTPS staging s
 - With the server's error log captured in that file, the next two full runs passed completely, so the `500` was not caught.
 - A full run of clean `main` on the same machine, for comparison, passed (786/786), once.
 - So it cannot be said yet whether this is the machine's load (the staging stack and builds were running alongside) or something this branch makes more likely. **To watch in CI**, where the e2e job runs on a quiet machine.
+- **GitHub CI (Linux), PR #24:**
+  - The first run passed every file but one: the serial e-mail files were clean. The one failure was the webhook test's own assumption that `10.1.2.3` is on no local network; CI runners sit in `10.x`, so the server correctly answered `address_own_network`. The test now picks a private address outside the machine's networks.
+  - The second run was all green and merged. The e-mail failures did not appear on a quiet machine.
 
 ## 4. Known limitations and findings
 
