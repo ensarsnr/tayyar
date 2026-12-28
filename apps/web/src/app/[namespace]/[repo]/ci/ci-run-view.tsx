@@ -12,6 +12,7 @@ import { PagesStateIcon } from "@/lib/pages";
 import { pullHref } from "@/lib/pull";
 import { paramsOf, serverText } from "@/lib/server-text";
 import { commitHref, shortOid } from "@/lib/repo";
+import { usePolling } from "@/lib/use-polling";
 import { RepoHeader } from "../repo-header";
 import { useRepo } from "../use-repo";
 import { useMessages } from "@/i18n";
@@ -56,11 +57,7 @@ export function CiRunView() {
   }, [repo, number]);
   useEffect(load, [load]);
   const active = run ? ACTIVE.includes(run.state) || run.jobs.some((j) => ACTIVE.includes(j.state)) : false;
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(load, RUN_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [active, load]);
+  usePolling(load, RUN_REFRESH_MS, active);
 
   if (!info) return null;
   if (failure) return <Alert>{failure}</Alert>;
@@ -211,17 +208,21 @@ function useJobLog(fullName: string, job: CiJob): { logs: Logs; error: string | 
   const [loaded, setLoaded] = useState(false);
   const after = useRef(-1);
   const done = useRef(false);
+  const busy = useRef(false);
   const finished = !ACTIVE.includes(job.state);
 
   const fetchMore = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
     try {
       for (;;) {
         const page = await api<CiLog>(`${ciApi(fullName)}/jobs/${job.id}/log?${new URLSearchParams({ after: String(after.current) })}`);
-        if (page.chunks.length > 0) {
-          after.current = page.chunks.at(-1)!.seq;
+        const fresh = page.chunks.filter((c) => c.seq > after.current);
+        if (fresh.length > 0) {
+          after.current = fresh.at(-1)!.seq;
           setLogs((prev) => {
             const next = new Map(prev);
-            for (const c of page.chunks) next.set(c.step, (next.get(c.step) ?? "") + c.content);
+            for (const c of fresh) next.set(c.step, (next.get(c.step) ?? "") + c.content);
             return next;
           });
         }
@@ -232,6 +233,7 @@ function useJobLog(fullName: string, job: CiJob): { logs: Logs; error: string | 
     } catch (err) {
       setError(ciMessage(err));
     } finally {
+      busy.current = false;
       setLoaded(true);
     }
   }, [fullName, job.id]);
@@ -239,14 +241,10 @@ function useJobLog(fullName: string, job: CiJob): { logs: Logs; error: string | 
   useEffect(() => {
     void fetchMore();
   }, [fetchMore]);
-  useEffect(() => {
-    // once the job is over, one more fetch picks up the last lines
-    if (finished && done.current) return;
-    const timer = setInterval(() => {
-      if (!done.current) void fetchMore();
-    }, LOG_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [finished, fetchMore]);
+  // once the job is over, one more fetch picks up the last lines
+  usePolling(() => {
+    if (!done.current) void fetchMore();
+  }, LOG_REFRESH_MS, !(finished && done.current));
   return { logs, error, loaded };
 }
 
