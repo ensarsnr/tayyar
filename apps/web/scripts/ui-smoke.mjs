@@ -1491,8 +1491,11 @@ try {
   await go(`${base}${searchRepo.path}/settings/hooks/new`);
   await waitFor(`!!document.querySelector('form[aria-label^="Webhook"]')`, "new webhook form");
   await fill('form[aria-label^="Webhook"] input[name="url"]', "https://hooks.smoke.example/tayyar?token=GIZLI");
+  const hooksBefore = problems.length;
   await evaluate(`document.querySelector('form[aria-label^="Webhook"]').requestSubmit() ?? true`);
   await waitFor(`document.querySelector('[role=alert]')?.textContent.includes("Webhook'lar kapalı")`, "refused while off");
+  // the refusal is the expected 409 (webhooks_disabled), not a failure
+  for (let i = problems.length - 1; i >= hooksBefore; i--) if (/status of 409/.test(problems[i])) problems.splice(i, 1);
   await go(`${base}/admin/webhooks`);
   await waitFor(`!!document.querySelector('form[aria-label="Hedef ekle"]')`, "targets form");
   await fill('form[aria-label="Hedef ekle"] input[name="pattern"]', "hooks.smoke.example");
