@@ -13,6 +13,7 @@ import { WriteGate } from '../git/write-gate.js';
 import { decide } from '../rbac/access-policy.js';
 import { assertGranted, type ResourceGrant } from '../rbac/permission.guard.js';
 import type { ResolvedRepository } from '../repositories/repository.resolver.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 import { lockRepository, publishedReleaseTags } from './release-tags.js';
 
 /**
@@ -30,6 +31,7 @@ export class TagsService {
     private readonly storage: RepoStorage,
     private readonly gate: WriteGate,
     private readonly audit: AuditService,
+    private readonly webhooks: WebhookEmitter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -75,6 +77,8 @@ export class TagsService {
       // Not there a moment ago: the name clashes with another ref (a/b next to a).
       if (!created) throw new ConflictException('ref_conflict');
       await this.record(tx, grant, auth, 'tag.created', client, { tag: body.name, commit: target.oid, target: body.target });
+      const oid = await this.reader.tagRefOid(gitDir, body.name);
+      if (oid) await this.webhooks.push(tx, { repositoryId, actorId: auth.user.id, ref: `refs/tags/${body.name}`, before: '0'.repeat(oid.length), after: oid });
     });
     const tag = (await this.reader.listTags(gitDir)).find((t) => t.name === body.name);
     if (!tag) throw new NotFoundException('tag_not_found');
@@ -95,6 +99,7 @@ export class TagsService {
       const commit = await this.reader.tagCommit(gitDir, name);
       if (!(await this.writer.updateRef(gitDir, `refs/tags/${name}`, null, current))) throw new ConflictException('ref_changed');
       await this.record(tx, grant, auth, 'tag.deleted', client, { tag: name, object: current, ...(commit ? { commit } : {}) });
+      await this.webhooks.push(tx, { repositoryId, actorId: auth.user.id, ref: `refs/tags/${name}`, before: current, after: '0'.repeat(current.length) });
     });
   }
 

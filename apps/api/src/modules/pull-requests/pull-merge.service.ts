@@ -21,6 +21,7 @@ import { NotificationWriter } from '../notifications/notification-writer.js';
 import { RefUpdatesService } from '../ref-updates/ref-updates.service.js';
 import type { ResolvedRepository } from '../repositories/repository.resolver.js';
 import { verdictsOf } from './review-state.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 
 type Grant = ResourceGrant<ResolvedRepository>;
 
@@ -59,6 +60,7 @@ export class PullMergeService {
     private readonly access: AccessService,
     private readonly issueLinks: IssueLinksService,
     private readonly codeOwners: CodeOwnersService,
+    private readonly webhooks: WebhookEmitter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -287,6 +289,7 @@ export class PullMergeService {
     await tx.pullRequestEvent.create({
       data: { pullRequestId: pr.id, actorId: auth.user.id, type: 'merged', metadata: { via: 'web', method: m.method, commit: m.commit, head: pr.headSha } },
     });
+    await this.webhooks.pullRequest(tx, { pullRequestId: pr.id, action: 'merged', actorId: auth.user.id });
     await tx.repository.update({ where: { id: resource.repository.id }, data: { pushedAt: m.now, isEmpty: false } });
     const common = { actor, namespaceId: resource.namespaceId, repositoryId: resource.repository.id, client: m.client };
     await this.audit.record(tx, {

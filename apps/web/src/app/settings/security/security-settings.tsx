@@ -287,6 +287,7 @@ function TokensSection() {
             <option value="">{t.none}</option>
             <option value="api:read">{t.apiRead}</option>
             <option value="api:write">{t.apiWrite}</option>
+            <option value="repository:status">{t.apiStatus}</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm">

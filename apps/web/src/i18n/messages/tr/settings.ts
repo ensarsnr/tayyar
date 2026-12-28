@@ -47,6 +47,7 @@ export const settings = {
     none: "Yok",
     apiRead: "Okuma (api:read)",
     apiWrite: "Okuma ve yazma (api:write)",
+    apiStatus: "Yalnızca commit durumu yazma (repository:status)",
     gitAccess: "Git (HTTPS) erişimi",
     gitRead: "Klonlama ve fetch (repository:read)",
     gitWrite: "Klonlama, fetch ve push (repository:write)",

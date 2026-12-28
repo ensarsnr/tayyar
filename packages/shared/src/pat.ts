@@ -6,8 +6,10 @@ export const PAT_PATHS = { tokens: '/api/v1/auth/tokens' } as const;
  * SECURITY_ARCHITECTURE §5.4. `api:*` is for the REST API (Phase 2),
  * `repository:*` for Git over HTTPS (Phase 5, ADR-040 §3); neither family
  * opens the other. A write scope includes the read scope of its family.
+ * `repository:status` allows one thing only: writing commit statuses
+ * through the API (ADR-087 §11), for an external CI's token.
  */
-export const PatScopeSchema = z.enum(['api:read', 'api:write', 'repository:read', 'repository:write']);
+export const PatScopeSchema = z.enum(['api:read', 'api:write', 'repository:read', 'repository:write', 'repository:status']);
 export type PatScope = z.infer<typeof PatScopeSchema>;
 
 export const PAT_MAX_DAYS = 365;

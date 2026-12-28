@@ -12,6 +12,7 @@ import { MentionService } from '../mentions/mention.service.js';
 import { NotificationWriter } from '../notifications/notification-writer.js';
 import { assertGranted } from '../rbac/permission.guard.js';
 import { assertIssueRate, findIssue, has, lockRepository, USER_REF, type Grant } from './issue-support.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 
 type CommentWithAuthor = IssueCommentRow & { author: { username: string; displayName: string } };
 
@@ -28,6 +29,7 @@ export class IssueCommentsService {
     private readonly notifications: NotificationWriter,
     private readonly access: IssueAccess,
     private readonly mentions: MentionService,
+    private readonly webhooks: WebhookEmitter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -39,6 +41,7 @@ export class IssueCommentsService {
       await assertIssueRate(tx, auth.user.id);
       const issue = await findIssue(tx, grant, number);
       const created = await tx.issueComment.create({ data: { issueId: issue.id, authorId: auth.user.id, body }, include: { author: USER_REF } });
+      await this.webhooks.issueComment(tx, { commentId: created.id, action: 'created', actorId: auth.user.id });
       await tx.issue.update({ where: { id: issue.id }, data: { commentCount: { increment: 1 }, updatedAt: this.clock.now() } });
       const actor = { id: auth.user.id, username: auth.user.username };
       // Named in this comment: told "mentioned", not also "commented" (ADR-070 §4).
@@ -71,6 +74,7 @@ export class IssueCommentsService {
       if (!this.canEdit(grant, auth, current)) throw new ForbiddenException('insufficient_permission');
       const issue = await findIssue(tx, grant, number);
       const updated = await tx.issueComment.update({ where: { id }, data: { body, editedAt: this.clock.now() }, include: { author: USER_REF } });
+      await this.webhooks.issueComment(tx, { commentId: id, action: 'edited', actorId: auth.user.id });
       // only names new to this comment are told (ADR-070 §3)
       await this.mentions.record(tx, grant, { thread: { kind: 'issue', ...issue }, source: { kind: 'issue_comment', id }, actor: { id: auth.user.id, username: auth.user.username }, text: body });
       return updated;
@@ -85,6 +89,7 @@ export class IssueCommentsService {
       const current = await this.find(tx, grant, number, id);
       if (!this.canDelete(grant, auth, current)) throw new ForbiddenException('insufficient_permission');
       await tx.issueComment.update({ where: { id }, data: { body: '', deletedAt: this.clock.now() } });
+      await this.webhooks.issueComment(tx, { commentId: id, action: 'deleted', actorId: auth.user.id });
       const issue = await tx.issue.update({ where: { id: current.issueId }, data: { commentCount: { decrement: 1 } } });
       if (current.authorId === auth.user.id) return;
       const { resource } = grant;

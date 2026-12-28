@@ -37,6 +37,8 @@ export const MIN_ROLE = {
   'issue.triage': 'DEVELOPER',
   /** ADR-060 §11: re-run and cancel CI runs (seeing them is repository.read) */
   'ci.run': 'DEVELOPER',
+  /** ADR-087 §11: write a commit status through the API (CI writes its own) */
+  'commit_status.write': 'DEVELOPER',
   'review.approve': 'DEVELOPER',
   'pull_request.merge': 'DEVELOPER',
   'branch.protected.push': 'MAINTAINER',
@@ -46,6 +48,8 @@ export const MIN_ROLE = {
   'branch_protection.manage': 'MAINTAINER',
   /** ADR-074 §7: dismiss and reopen dependency alerts (seeing them is repository.read) */
   'security_alert.manage': 'MAINTAINER',
+  /** ADR-087 §2: webhooks, their deliveries and secrets */
+  'webhook.manage': 'MAINTAINER',
   'repository.create': 'MAINTAINER',
   'member.manage': 'MAINTAINER',
   'repository.delete': 'OWNER',
@@ -68,6 +72,7 @@ export const WRITE_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   'issue.create',
   'issue.triage',
   'ci.run',
+  'commit_status.write',
   'repository.push',
   'pull_request.create',
   'review.approve',

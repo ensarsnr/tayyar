@@ -48,6 +48,7 @@ export const settings: typeof reference = {
     none: "None",
     apiRead: "Read (api:read)",
     apiWrite: "Read and write (api:write)",
+    apiStatus: "Commit statuses only (repository:status)",
     gitAccess: "Git (HTTPS) access",
     gitRead: "Clone and fetch (repository:read)",
     gitWrite: "Clone, fetch and push (repository:write)",

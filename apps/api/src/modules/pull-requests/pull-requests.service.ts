@@ -34,6 +34,7 @@ import { reviewersOf } from './pull-conversation.service.js';
 import { PullMergeService } from './pull-merge.service.js';
 import type { Permission } from '../rbac/permissions.js';
 import type { ResolvedRepository } from '../repositories/repository.resolver.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 
 type Grant = ResourceGrant<ResolvedRepository>;
 
@@ -90,6 +91,7 @@ export class PullRequestsService {
     private readonly notifications: NotificationWriter,
     private readonly issueLinks: IssueLinksService,
     private readonly mentions: MentionService,
+    private readonly webhooks: WebhookEmitter,
     private readonly codeOwners: CodeOwnersService,
   ) {}
 
@@ -166,6 +168,7 @@ export class PullRequestsService {
           },
         });
         await this.event(tx, pr.id, auth.user.id, 'opened', { head: headOid, base: baseOid });
+        await this.webhooks.pullRequest(tx, { pullRequestId: pr.id, action: 'opened', actorId: auth.user.id });
         await this.issueLinks.sync(tx, pr, auth.user.id);
         await this.ci.pullRequest(tx, this.ciContext(grant, gitDir), pr, auth.user.id);
         await this.pages.pullRequest(tx, grant.resource.repository.id, pr);
@@ -243,6 +246,8 @@ export class PullRequestsService {
       }
       if (changed.length === 0) return;
       const updated = await tx.pullRequest.update({ where: { id: pr.id }, data });
+      if (changed.includes('title') || changed.includes('body')) await this.webhooks.pullRequest(tx, { pullRequestId: pr.id, action: 'edited', actorId: auth.user.id });
+      if (changed.includes('draft')) await this.webhooks.pullRequest(tx, { pullRequestId: pr.id, action: change.draft ? 'converted_to_draft' : 'ready_for_review', actorId: auth.user.id });
       // ready for review: the code owners are asked now (ADR-073 §5)
       if (change.draft === false) await this.askCodeOwners(tx, grant, auth, await this.gitDir(grant), updated, client);
       // The body is user content: the audit record names the fields, not the text.
@@ -263,6 +268,7 @@ export class PullRequestsService {
       if (pr.state !== 'OPEN') throw new ConflictException('pull_request_not_open');
       await tx.pullRequest.update({ where: { id: pr.id }, data: { state: 'CLOSED', openSourceBranch: null, closedAt: new Date() } });
       await this.event(tx, pr.id, auth.user.id, 'closed', {});
+      await this.webhooks.pullRequest(tx, { pullRequestId: pr.id, action: 'closed', actorId: auth.user.id });
       await this.record(tx, grant, auth, 'pull_request.closed', pr, client, {});
       await this.notifications.pullRequest(tx, {
         type: 'pull_request.closed',
@@ -301,6 +307,7 @@ export class PullRequestsService {
           data: { state: 'OPEN', openSourceBranch: pr.sourceBranch, closedAt: null, headSha: headOid, baseSha: baseOid },
         });
         await this.event(tx, pr.id, auth.user.id, 'reopened', headOid === pr.headSha ? {} : { before: pr.headSha, after: headOid });
+        await this.webhooks.pullRequest(tx, { pullRequestId: pr.id, action: 'reopened', actorId: auth.user.id });
         await this.ci.pullRequest(tx, this.ciContext(grant, gitDir), { ...pr, headSha: headOid }, auth.user.id);
         await this.pages.pullRequest(tx, grant.resource.repository.id, { ...pr, headSha: headOid });
         await this.record(tx, grant, auth, 'pull_request.reopened', pr, client, {});

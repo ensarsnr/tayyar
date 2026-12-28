@@ -1798,6 +1798,7 @@ model WebhookDelivery {
   redeliveries WebhookDelivery[] @relation("WebhookRedelivery")
 
   @@index([status, nextAttemptAt])
+  @@index([webhookId, status])
   @@index([webhookId, createdAt(sort: Desc)])
   @@index([eventId])
   @@index([redeliveryOfId])

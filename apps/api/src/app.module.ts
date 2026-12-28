@@ -26,8 +26,10 @@ import { CodeSearchModule } from './modules/code-search/code-search.module.js';
 import { SecurityAlertsModule } from './modules/security-alerts/security-alerts.module.js';
 
 import { DeployModule } from './modules/deploy/deploy.module.js';
+import { WebhookEventsModule } from './modules/webhooks/webhook-events.module.js';
+import { WebhooksModule } from './modules/webhooks/webhooks.module.js';
 
 @Module({
-  imports: [ConfigModule, PrismaModule, HealthModule, SchedulerModule, AuditModule, EmailModule, AuthModule, UsersModule, ProjectsModule, RepositoriesModule, PullRequestsModule, WebEditModule, SuggestionsModule, CodeOwnersApiModule, CodeSearchModule, SecurityAlertsModule, IssuesModule, CiModule, PagesModule, ReleasesModule, NotificationsModule, GitTransportModule, DeployModule, MaintenanceModule, AdminSystemModule, AlertsModule],
+  imports: [ConfigModule, PrismaModule, HealthModule, SchedulerModule, AuditModule, WebhookEventsModule, EmailModule, AuthModule, UsersModule, ProjectsModule, RepositoriesModule, PullRequestsModule, WebEditModule, SuggestionsModule, CodeOwnersApiModule, CodeSearchModule, SecurityAlertsModule, IssuesModule, CiModule, PagesModule, ReleasesModule, NotificationsModule, GitTransportModule, DeployModule, WebhooksModule, MaintenanceModule, AdminSystemModule, AlertsModule],
 })
 export class AppModule {}

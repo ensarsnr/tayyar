@@ -8,6 +8,7 @@ import type { Db } from '../../core/prisma/prisma.service.js';
 import { GitReader } from '../git/git-reader.js';
 import { CiNotifier } from './ci-notifier.js';
 import { parseCiConfig } from './ci-config.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 
 export interface CiRepositoryContext {
   repositoryId: string;
@@ -57,6 +58,7 @@ export class CiTriggerService {
   constructor(
     private readonly reader: GitReader,
     private readonly notifier: CiNotifier,
+    private readonly webhooks: WebhookEmitter,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(APP_CONFIG) private readonly appConfig: AppConfig,
   ) {}
@@ -152,6 +154,9 @@ export class CiTriggerService {
       await tx.commitStatus.createMany({
         data: run.jobs.map((j) => ({ repositoryId: repo.repositoryId, sha: run.sha, context: ciContext(j.name), state: 'ERROR' as const, description: CI_TRIGGER_TEXTS[locale].superseded, ciJobId: j.id })),
       });
+      for (const j of run.jobs) {
+        await this.webhooks.status(tx, { repositoryId: repo.repositoryId, actorId: null, sha: run.sha, context: ciContext(j.name), state: 'ERROR', description: CI_TRIGGER_TEXTS[locale].superseded, targetUrl: null, createdAt: now });
+      }
     }
   }
 
@@ -188,6 +193,7 @@ export class CiTriggerService {
       await tx.commitStatus.create({
         data: { repositoryId: repo.repositoryId, sha: t.sha, context: CI_CONFIG_CONTEXT, state: 'ERROR', description: texts.configError, targetUrl },
       });
+      await this.webhooks.status(tx, { repositoryId: repo.repositoryId, actorId: null, sha: t.sha, context: CI_CONFIG_CONTEXT, state: 'ERROR', description: texts.configError, targetUrl, createdAt: now });
       await this.notifier.runFinished(tx, run.id, 'FAILURE');
       return number;
     }
@@ -208,6 +214,7 @@ export class CiTriggerService {
       await tx.commitStatus.create({
         data: { repositoryId: repo.repositoryId, sha: t.sha, context: ciContext(job.name), state: 'PENDING', description: texts.queued, targetUrl, ciJobId: created.id, createdAt: now },
       });
+      await this.webhooks.status(tx, { repositoryId: repo.repositoryId, actorId: null, sha: t.sha, context: ciContext(job.name), state: 'PENDING', description: texts.queued, targetUrl, createdAt: now });
     }
     return number;
   }

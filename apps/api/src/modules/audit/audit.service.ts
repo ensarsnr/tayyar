@@ -34,6 +34,12 @@ export const AUDIT_ACTIONS = [
   'deploy_target.link_issued',
   'deploy_target.connected',
   'deploy_target.revoked',
+  'webhook.created',
+  'webhook.updated',
+  'webhook.deleted',
+  'webhook.secret_regenerated',
+  'webhook.redelivered',
+  'admin.webhook_targets.updated',
   'user.created',
   'user.suspended',
   'user.reactivated',
@@ -136,7 +142,7 @@ export type AuditActor =
 export interface AuditEvent {
   action: AuditAction;
   actor: AuditActor;
-  target?: { type: 'user' | 'session' | 'pat' | 'ssh_key' | 'project' | 'repository' | 'pull_request' | 'release' | 'issue' | 'label' | 'ci_run' | 'security_alert' | 'deploy_target'; id: string };
+  target?: { type: 'user' | 'session' | 'pat' | 'ssh_key' | 'project' | 'repository' | 'pull_request' | 'release' | 'issue' | 'label' | 'ci_run' | 'security_alert' | 'deploy_target' | 'webhook'; id: string };
   /** resource links (no FK: the record outlives the resource) */
   namespaceId?: string;
   repositoryId?: string;
