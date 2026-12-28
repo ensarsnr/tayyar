@@ -282,7 +282,13 @@ describe('web commits (e2e)', () => {
     expect(await commit(o, body({ changes: three }), 413)).toMatchObject({ limit: 'total' });
     const seven = Array.from({ length: 7 }, (_, i) => ({ op: 'put', path: `f${i}.txt`, encoding: 'utf8', content: 'x' }));
     expect(await commit(o, body({ changes: seven }), 413)).toMatchObject({ limit: 'files' });
-    expect(await commit(o, body({ changes: [{ op: 'put', path: 'huge.txt', encoding: 'utf8', content: 'x'.repeat(1_100_000) }] }), 413)).toMatchObject({ limit: 'request' });
+    // The server answers 413 before it reads the body; a client still writing may see the reset first.
+    // Either way the request is refused (and the head below did not move).
+    try {
+      expect(await commit(o, body({ changes: [{ op: 'put', path: 'huge.txt', encoding: 'utf8', content: 'x'.repeat(1_100_000) }] }), 413)).toMatchObject({ limit: 'request' });
+    } catch (error) {
+      if (!['ECONNRESET', 'EPIPE'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+    }
     expect(head()).toBe(before);
     gitSync(gitDir, ['fsck', '--strict', '--no-dangling']);
   });
