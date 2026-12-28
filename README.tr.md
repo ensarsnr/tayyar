@@ -84,7 +84,7 @@ Son komutun yazdırdığı aktivasyon bağlantısını açın, parolanızı beli
 
 | Takım | Sayı | Neye karşı çalışır |
 | --- | --- | --- |
-| API uçtan uca | 806 | Gerçek PostgreSQL, gerçek `git`; bağlama betikleri için gerçek `sh` ve `curl` |
+| API uçtan uca | 804 | Gerçek PostgreSQL, gerçek `git`; bağlama betikleri için gerçek `sh` ve `curl` |
 | API birim | 865 | |
 | Web | 575 | jsdom altında bileşenler |
 | Shared | 434 | |

@@ -84,7 +84,7 @@ Open the activation link the last command prints, set a password, and sign in at
 
 | Suite | Count | What it runs against |
 | --- | --- | --- |
-| API end-to-end | 806 | Real PostgreSQL, real `git`, real `sh` and `curl` for the connect scripts |
+| API end-to-end | 804 | Real PostgreSQL, real `git`, real `sh` and `curl` for the connect scripts |
 | API unit | 865 | |
 | Web | 575 | Components under jsdom |
 | Shared | 434 | |
