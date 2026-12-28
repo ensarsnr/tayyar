@@ -4,11 +4,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { BlockList, type AddressInfo } from 'node:net';
 import request from 'supertest';
 import { RepositorySchema, WebhookDeliveryDetailSchema, WebhookDeliveryListSchema, WebhookSchema, WebhookWithSecretSchema, webhooksPath, commitStatusWritePath, WEBHOOK_ADMIN_PATHS } from '@tayyar/shared';
 import type { User } from '../src/generated/prisma/client.js';
 import { RepoStorage } from '../src/modules/git/repo-storage.js';
+import { ownSubnets } from '../src/modules/webhooks/target-policy.js';
 import { WebhookEmitter } from '../src/modules/webhooks/webhook-emitter.js';
 import { WEBHOOK_HTTP_OPTIONS, WebhookSenderJobs } from '../src/modules/webhooks/webhook-sender.jobs.js';
 import { WebhookPayloadRenderer } from '../src/modules/webhooks/webhook-payload.js';
@@ -306,7 +307,11 @@ describe('Webhooks (e2e)', () => {
     expect((await o.post(hooks(), { url: 'http://public.example/hook' }).expect(400)).body.message).toBe('http_not_allowed');
     expect((await o.post(hooks(), { url: 'https://unknown.example/hook' }).expect(400)).body.message).toBe('webhook_url_unresolvable');
     expect((await o.post(hooks(), { url: 'https://169.254.169.254/latest' }).expect(400)).body.message).toBe('address_always_refused');
-    expect((await o.post(hooks(), { url: 'https://10.1.2.3/hook' }).expect(400)).body.message).toBe('address_not_allowed');
+    // a private address on none of this machine's networks (CI runners sit in 10.x themselves)
+    const own = new BlockList();
+    for (const n of ownSubnets()) own.addSubnet(n.address, n.prefix, n.family);
+    const privateAddress = ['10.255.254.1', '172.31.254.1', '192.168.254.1', '100.127.254.1'].find((a) => !own.check(a, 'ipv4'))!;
+    expect((await o.post(hooks(), { url: `https://${privateAddress}/hook` }).expect(400)).body.message).toBe('address_not_allowed');
     await admin.post(WEBHOOK_ADMIN_PATHS.targets, { pattern: 'receiver.test', allowHttp: true }).expect(201);
     await o.delete(`${hooks()}/${moved.webhook.id}`).expect(204);
   });
