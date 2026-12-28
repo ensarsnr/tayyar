@@ -56,7 +56,8 @@ The rules are in `infrastructure/firewall/tayyar-firewall.sh` (the rationale for
 ```bash
 install -m 0644 infrastructure/firewall/firewall.env.example /etc/tayyar/firewall.env
 # /etc/tayyar/firewall.env: EXT (external interface), ALLOW (company and VPN networks),
-# RELAY and RELAY_PORT (the SMTP relay), CI_PROXY if needed (CI proxy, ADDRESS:PORT)
+# RELAY and RELAY_PORT (the SMTP relay), CI_PROXY if needed (CI proxy, ADDRESS:PORT),
+# HOOKS_ALLOW and HOOKS_PUBLIC if webhooks are used (§13)
 cp infrastructure/systemd/tayyar-firewall.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now tayyar-firewall.service
 iptables -S DOCKER-USER                   # check
@@ -65,7 +66,7 @@ iptables -S DOCKER-USER                   # check
 The rules in summary:
 
 1. Only the `ALLOW` networks reach the published ports.
-2. The SMTP egress network (`tayyar-smtp`) goes out only to the relay.
+2. The API's egress network (`tayyar-smtp`) goes out only to the relay and, if webhooks are used, to the targets in `HOOKS_ALLOW` and (with `HOOKS_PUBLIC=yes`) to public HTTPS; never to another private, link-local or loopback network (§13).
 3. The externally exposed network (`tayyar-edge`: Nginx, git-ssh) accepts connections but does not initiate them.
 4. CI jobs (`tayyar-ci`) go out to the internet; they cannot reach private networks, link-local/metadata addresses or the server itself. If the corporate proxy is on the internal network (`CI_HTTP_PROXY`), only it is allowed (`CI_PROXY`).
 
@@ -258,3 +259,19 @@ Static sites from repositories are published at their own addresses: `https://<l
   4. In the browser developer tools, the site tab must **not show** the `__Host-tayyar_session` cookie; only `__Host-tayyar_pages` must be there.
 - **Abuse:** If a site publishes inappropriate content, a system ADMIN stops it with a reason without being a repository member: `PUT /api/v1/admin/repos/<ns>/<repo>/pages {"enabled": false, "reason": "…"}` (audit: `admin.pages_suspended`); site logins end immediately.
 - **Development stack:** `http://<label>.pages.localhost:8080` (browsers resolve `*.localhost` to this machine); if `STACK_PAGES_DOMAIN=` is given empty, it is off.
+
+## 13. Webhooks (Phase 23, ADR-087)
+
+Webhooks are off after installation. To use them:
+
+1. **Administration → Webhook targets**: allow public addresses (HTTPS only) and/or add the internal systems that may receive webhooks (host name, `*.suffix` or IP/CIDR).
+2. The same decision in the firewall, so that the API container cannot reach anything else even if the application were wrong. In `/etc/tayyar/firewall.env`:
+   - `HOOKS_ALLOW=`: the internal networks of those targets (IPv4 CIDRs, space-separated);
+   - `HOOKS_PUBLIC=yes`: only if public addresses are allowed.
+
+   Then run `systemctl restart tayyar-firewall`.
+3. An internal target with a company CA: the CA comes in through `EXTRA_CA_CERTS_FILE`, as for SMTP. TLS verification cannot be turned off.
+
+Webhooks leave through the API's existing egress network; there is no separate network to create. Maintainers then add webhooks under **Repository → Settings → Webhooks**. The integration guide (payloads, signature check, commit statuses from an external CI) is [docs/integrations/WEBHOOKS.md](../integrations/WEBHOOKS.md).
+
+Verification: add a webhook to a test receiver on an allowed target. The `ping` delivery must show `200` under **Recent deliveries**. A webhook to an address outside the list must be refused when saving (`address_not_allowed`).

@@ -22,6 +22,7 @@ import { MentionService } from '../mentions/mention.service.js';
 import { NotificationWriter } from '../notifications/notification-writer.js';
 import { assertGranted } from '../rbac/permission.guard.js';
 import { assertIssueRate, findIssue, has, lockRepository, sameName, toIssueDto, WITH_RELATIONS, type Grant, type IssueWithRelations } from './issue-support.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 
 type ListQuery = z.infer<typeof IssueListQuerySchema>;
 
@@ -48,6 +49,7 @@ export class IssuesService {
     private readonly notifications: NotificationWriter,
     private readonly access: IssueAccess,
     private readonly mentions: MentionService,
+    private readonly webhooks: WebhookEmitter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -112,6 +114,7 @@ export class IssuesService {
         await this.events(tx, issue.id, auth, assignees.map((u) => ['assigned', { user: u.username }]));
       }
       await this.record(tx, grant, auth, 'issue.created', issue, client, labels.length > 0 || assignees.length > 0 ? { labels: labels.length, assignees: assignees.length } : {});
+      await this.webhooks.issue(tx, { issueId: issue.id, action: 'opened', actorId: auth.user.id });
       await this.notify(tx, grant, auth, 'issue.assigned', issue, assignees.map((u) => u.id));
       await this.mentions.record(tx, grant, { thread: { kind: 'issue', id: issue.id, number: next, title: issue.title }, source: { kind: 'body' }, actor: actorOf(auth), text: issue.body });
       return next;
@@ -160,6 +163,7 @@ export class IssuesService {
       const updated = await tx.issue.update({ where: { id: issue.id }, data });
       // User content stays out of the audit log: the fields, not the text.
       await this.record(tx, grant, auth, 'issue.updated', issue, client, { fields });
+      await this.webhooks.issue(tx, { issueId: issue.id, action: 'edited', actorId: auth.user.id });
       // only names new to the body are told (ADR-070 §3)
       if (fields.includes('body')) {
         await this.mentions.record(tx, grant, { thread: { kind: 'issue', id: issue.id, number: issue.number, title: updated.title }, source: { kind: 'body' }, actor: actorOf(auth), text: updated.body });
@@ -180,6 +184,7 @@ export class IssuesService {
       });
       await this.events(tx, issue.id, auth, [['closed', { reason }]]);
       await this.record(tx, grant, auth, 'issue.closed', issue, client, { reason });
+      await this.webhooks.issue(tx, { issueId: issue.id, action: 'closed', actorId: auth.user.id });
       await this.notify(tx, grant, auth, 'issue.closed', issue, await this.participants(tx, issue.id));
     });
     return this.detail(grant, auth, number);
@@ -194,6 +199,7 @@ export class IssuesService {
       await tx.issue.update({ where: { id: issue.id }, data: { state: 'OPEN', closeReason: null, closedAt: null, closedById: null } });
       await this.events(tx, issue.id, auth, [['reopened', {}]]);
       await this.record(tx, grant, auth, 'issue.reopened', issue, client, {});
+      await this.webhooks.issue(tx, { issueId: issue.id, action: 'reopened', actorId: auth.user.id });
       await this.notify(tx, grant, auth, 'issue.reopened', issue, await this.participants(tx, issue.id));
     });
     return this.detail(grant, auth, number);
@@ -218,6 +224,8 @@ export class IssuesService {
         ...removed.map((r) => ['unlabeled', { label: r.label.name, color: r.label.color }] as const),
       ]);
       await tx.issue.update({ where: { id: issue.id }, data: { updatedAt: this.clock.now() } });
+      for (const l of added) await this.webhooks.issue(tx, { issueId: issue.id, action: 'labeled', actorId: auth.user.id, label: l.name });
+      for (const r of removed) await this.webhooks.issue(tx, { issueId: issue.id, action: 'unlabeled', actorId: auth.user.id, label: r.label.name });
     });
     return this.detail(grant, auth, number);
   }
@@ -246,6 +254,8 @@ export class IssuesService {
         ...removed.map((r) => ['unassigned', { user: r.user.username }] as const),
       ]);
       await tx.issue.update({ where: { id: issue.id }, data: { updatedAt: this.clock.now() } });
+      for (const u of fresh) await this.webhooks.issue(tx, { issueId: issue.id, action: 'assigned', actorId: auth.user.id, assignee: u.username });
+      for (const r of removed) await this.webhooks.issue(tx, { issueId: issue.id, action: 'unassigned', actorId: auth.user.id, assignee: r.user.username });
       await this.notify(tx, grant, auth, 'issue.assigned', issue, fresh.map((u) => u.id));
     });
     return this.detail(grant, auth, number);

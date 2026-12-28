@@ -23,6 +23,8 @@ export const RETENTION = {
   ciRunsDays: CI_RUN_RETENTION_DAYS,
   /** CI log chunks (ADR-060 §12); the run and its results stay */
   ciLogsDays: CI_LOG_RETENTION_DAYS,
+  /** webhook events with their deliveries, once none is pending (ADR-087 §10) */
+  webhookEventsDays: 30,
 } as const;
 
 export const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -44,6 +46,7 @@ const LOCK_KEYS = {
   ciRuns: ADVISORY_LOCKS.cleanupCiRuns,
   ciLogs: ADVISORY_LOCKS.cleanupCiLogs,
   pagesLogins: ADVISORY_LOCKS.cleanupPagesLogins,
+  webhooks: ADVISORY_LOCKS.cleanupWebhooks,
 } as const;
 /** CI rows are bigger (64 KB log chunks; a run cascades to its jobs): smaller batches. */
 const CI_BATCH_SIZE = 200;
@@ -88,7 +91,7 @@ export class CleanupJobs implements OnApplicationBootstrap {
     if (this.running) return [];
     this.running = true;
     try {
-      return [await this.cleanupSessions(), await this.cleanupResetTokens(), await this.cleanupAdminAccessMarks(), await this.cleanupNotifications(), await this.cleanupEmailOutbox(), await this.cleanupCiLogs(), await this.cleanupCiRuns(), await this.cleanupPagesLogins()];
+      return [await this.cleanupSessions(), await this.cleanupResetTokens(), await this.cleanupAdminAccessMarks(), await this.cleanupNotifications(), await this.cleanupEmailOutbox(), await this.cleanupCiLogs(), await this.cleanupCiRuns(), await this.cleanupPagesLogins(), await this.cleanupWebhookEvents()];
     } catch (error) {
       this.logger.error(`cleanup failed: ${(error as Error).name}`);
       return [];
@@ -149,6 +152,22 @@ export class CleanupJobs implements OnApplicationBootstrap {
       tx.$executeRaw`
         DELETE FROM email_outbox WHERE id IN (
           SELECT id FROM email_outbox WHERE status <> 'PENDING' AND created_at < ${cutoff} LIMIT ${BATCH_SIZE})`,
+    );
+  }
+
+  /**
+   * Webhook events older than 30 days, with their deliveries (CASCADE), once
+   * none of them is still pending: a delivery being retried keeps its event.
+   */
+  cleanupWebhookEvents(): Promise<JobResult> {
+    const cutoff = new Date(this.clock.now().getTime() - RETENTION.webhookEventsDays * DAY);
+    return this.inBatches('webhook_events', LOCK_KEYS.webhooks, (tx) =>
+      tx.$executeRaw`
+        DELETE FROM webhook_events WHERE id IN (
+          SELECT e.id FROM webhook_events e
+          WHERE e.created_at < ${cutoff}
+            AND NOT EXISTS (SELECT 1 FROM webhook_deliveries d WHERE d.event_id = e.id AND d.status = 'PENDING')
+          LIMIT ${BATCH_SIZE})`,
     );
   }
 

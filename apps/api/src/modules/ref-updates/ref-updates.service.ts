@@ -16,6 +16,7 @@ import { GitWriter, pullRef } from '../git/git-writer.js';
 import { IssueLinksService } from '../issue-links/issue-links.service.js';
 import { NotificationWriter } from '../notifications/notification-writer.js';
 import { verdictsOf } from '../pull-requests/review-state.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 
 const ZERO = /^0+$/;
 /** Finished pull requests that get a branch event per deleted / recreated branch. */
@@ -71,11 +72,17 @@ export class RefUpdatesService {
     private readonly codeSearch: CodeSearchTrigger,
     private readonly dependencyScan: DependencyScanTrigger,
     private readonly codeOwners: CodeOwnersService,
+    private readonly webhooks: WebhookEmitter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   async applied(tx: Db, ctx: RefUpdateContext, changes: RefChange[]): Promise<RefUpdateResult> {
     const result: RefUpdateResult = { updated: [], merged: [], branchEvents: [] };
+    // Webhooks see every branch and tag change (ADR-087 §5), before anything else reacts.
+    for (const c of changes) {
+      if (c.oldOid === c.newOid || !(c.ref.startsWith('refs/heads/') || c.ref.startsWith('refs/tags/'))) continue;
+      await this.webhooks.push(tx, { repositoryId: ctx.repository.id, actorId: ctx.actor.id, ref: c.ref, before: c.oldOid, after: c.newOid, forced: c.forced });
+    }
     const branches = changes
       .filter((c) => c.ref.startsWith('refs/heads/') && c.oldOid !== c.newOid)
       .map((c) => ({ ...c, name: c.ref.slice('refs/heads/'.length), created: ZERO.test(c.oldOid), deleted: ZERO.test(c.newOid) }));
@@ -115,6 +122,7 @@ export class RefUpdatesService {
         const base = (targetOid && (await this.reader.mergeBase(ctx.gitDir, targetOid, b.newOid))) ?? pr.baseSha;
         await tx.pullRequest.update({ where: { id: pr.id }, data: { headSha: b.newOid, baseSha: base } });
         await this.event(tx, pr, ctx, 'pushed', { before: pr.headSha, after: b.newOid, forced: b.forced && !b.created });
+        await this.webhooks.pullRequest(tx, { pullRequestId: pr.id, action: 'synchronize', actorId: ctx.actor.id });
         await this.setPullRef(ctx.gitDir, pr.number, b.newOid);
         pr.headSha = b.newOid;
         pr.baseSha = base;
@@ -193,6 +201,7 @@ export class RefUpdatesService {
     for (const v of (await verdictsOf(tx, pr.id)).values()) {
       if (v.verdict !== 'approved' || !v.reviewId || v.commitSha === pr.headSha) continue;
       await tx.review.update({ where: { id: v.reviewId }, data: { state: 'DISMISSED', dismissedAt: now, dismissReason: 'stale' } });
+      await this.webhooks.review(tx, { reviewId: v.reviewId, action: 'dismissed', actorId: null });
       await tx.pullRequestEvent.create({
         data: { pullRequestId: pr.id, actorId: null, type: 'review_dismissed', metadata: { reviewer: v.user.username, state: 'approved', reason: 'stale' } },
       });
@@ -217,6 +226,7 @@ export class RefUpdatesService {
     // 'contained': the head reached the target through another pull request's merge.
     const via = ctx.transport === 'web' ? 'contained' : 'push';
     await this.event(tx, pr, ctx, 'merged', { via, target: targetOid, head: pr.headSha });
+    await this.webhooks.pullRequest(tx, { pullRequestId: pr.id, action: 'merged', actorId: ctx.actor.id });
     await this.audit.record(tx, {
       action: 'pull_request.merged',
       actor: ctx.actor,

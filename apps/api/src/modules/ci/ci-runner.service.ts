@@ -29,6 +29,7 @@ import { RepoStorage } from '../git/repo-storage.js';
 import { cutUtf8, maskLog, maskTerms } from './ci-log.js';
 import { decryptCiSecret } from './ci-secret-crypto.js';
 import { duration, settleRun } from './ci-settle.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 
 /** Runner and API clocks may differ a little; a job gets this long past its timeout before the platform ends it. */
 const TIMEOUT_GRACE_MS = 2 * 60_000;
@@ -99,6 +100,7 @@ export class CiRunnerService implements OnApplicationBootstrap, OnModuleDestroy 
     private readonly storage: RepoStorage,
     private readonly notifier: CiNotifier,
     private readonly pagesCi: PagesCiService,
+    private readonly webhooks: WebhookEmitter,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -372,6 +374,7 @@ export class CiRunnerService implements OnApplicationBootstrap, OnModuleDestroy 
         createdAt: now,
       },
     });
+    await this.webhooks.status(tx, { repositoryId: run.repositoryId, actorId: null, sha: run.sha, context: ciContext(job.name), state, description: description.slice(0, 140), targetUrl: ciRunPath(fullName, run.number), createdAt: now });
   }
 
   /** The job, locked, if `token` is its lease; 409 lease_lost otherwise (finished, swept, re-leased). */

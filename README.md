@@ -32,6 +32,7 @@ If you need forks, webhooks, a package registry or SSO today, use Gitea, Forgejo
 | Pages | Static sites from a branch or a CI build, per pull request previews, company-wide or per-repository access |
 | Deployment | A server pulls a branch with a read-only, single-repository token and reports each deployment; or deploy from CI |
 | Releases | Tags, releases with generated notes, source archives |
+| Integrations | Signed webhooks for pushes, pull requests, issues, comments, releases and statuses, with retries and a delivery log; an API for external CI to report commit statuses with a token that can do nothing else ([guide](docs/integrations/WEBHOOKS.md)) |
 | Security | Dependency alerts from OSV data matched offline, audit log with a sealed hash chain, optional TOTP MFA, sessions in HttpOnly cookies, nonce-based CSP |
 | Operations | Encrypted backups and restore, nightly repository maintenance and weekly integrity checks, built-in alerts, admin panel |
 
@@ -55,7 +56,7 @@ A modular monolith in a pnpm monorepo. No microservices.
 | `apps/git-ssh` | SSH entry point (OpenSSH with a forced command) |
 | `packages/shared` | zod schemas and types shared by web and API |
 | `infrastructure/` | Dockerfiles, Nginx configuration, firewall and systemd units |
-| `docs/` | The binding specification: architecture, security, 86 architecture decision records |
+| `docs/` | The binding specification: architecture, security, 87 architecture decision records |
 
 Some of the rules the code is held to, each enforced by lint or tests:
 
@@ -83,10 +84,10 @@ Open the activation link the last command prints, set a password, and sign in at
 
 | Suite | Count | What it runs against |
 | --- | --- | --- |
-| API end-to-end | 786 | Real PostgreSQL, real `git`, real `sh` and `curl` for the connect scripts |
-| API unit | 750 | |
-| Web | 563 | Components under jsdom |
-| Shared | 429 | |
+| API end-to-end | 804 | Real PostgreSQL, real `git`, real `sh` and `curl` for the connect scripts |
+| API unit | 865 | |
+| Web | 575 | Components under jsdom |
+| Shared | 434 | |
 | Runner, git-ssh, scripts | 75 | |
 | Browser smoke test | 57 steps | Headless Chrome against a production-configured stack over HTTPS, with SSH, Pages and CI |
 

@@ -1,7 +1,7 @@
 /**
  * MFA key rotation, last step (SECURITY_ARCHITECTURE §10, INSTALL.md §8):
- * re-encrypts every TOTP secret and every CI secret (ADR-060 §8) that is
- * not yet under the current key.
+ * re-encrypts every TOTP secret, every CI secret (ADR-060 §8) and every
+ * webhook secret (ADR-087 §9) that is not yet under the current key.
  *
  *   node dist/cli/mfa-rekey.js                (docker compose run --rm mfa-rekey)
  *
@@ -18,11 +18,14 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import { AuditService } from '../modules/audit/audit.service.js';
 import { decryptMfaSecret, encryptMfaSecret } from '../modules/auth/mfa.service.js';
 import { decryptCiSecret, encryptCiSecret } from '../modules/ci/ci-secret-crypto.js';
+import { decryptWebhookSecret, encryptWebhookSecret } from '../modules/webhooks/webhook-secret.js';
 
 export interface RekeyResult {
   rekeyed: number;
   /** of which CI secrets */
   ciSecrets: number;
+  /** of which webhook secrets */
+  webhookSecrets: number;
   /** key id → number of secrets under a key this process does not hold */
   unknown: Record<string, number>;
 }
@@ -34,7 +37,7 @@ export async function rekeyMfaFactors(db: Db, config: AppConfig): Promise<RekeyR
     where: { keyId: { not: config.MFA_ENCRYPTION_KEY_ID } },
     select: { id: true, userId: true, keyId: true, secretEncrypted: true },
   });
-  const result: RekeyResult = { rekeyed: 0, ciSecrets: 0, unknown: {} };
+  const result: RekeyResult = { rekeyed: 0, ciSecrets: 0, webhookSecrets: 0, unknown: {} };
   for (const factor of stale) {
     if (factor.keyId !== config.MFA_PREVIOUS_ENCRYPTION_KEY_ID) {
       result.unknown[factor.keyId] = (result.unknown[factor.keyId] ?? 0) + 1;
@@ -66,11 +69,29 @@ export async function rekeyMfaFactors(db: Db, config: AppConfig): Promise<RekeyR
     result.rekeyed += count;
     result.ciSecrets += count;
   }
+  const staleHooks = await db.webhook.findMany({
+    where: { secretKeyId: { not: config.MFA_ENCRYPTION_KEY_ID } },
+    select: { id: true, secretKeyId: true, secretCiphertext: true },
+  });
+  for (const row of staleHooks) {
+    if (row.secretKeyId !== config.MFA_PREVIOUS_ENCRYPTION_KEY_ID) {
+      result.unknown[row.secretKeyId] = (result.unknown[row.secretKeyId] ?? 0) + 1;
+      continue;
+    }
+    const secret = decryptWebhookSecret(config, row);
+    // keyId in the filter: a secret regenerated meanwhile is left alone.
+    const { count } = await db.webhook.updateMany({
+      where: { id: row.id, secretKeyId: row.secretKeyId },
+      data: encryptWebhookSecret(config, row.id, secret),
+    });
+    result.rekeyed += count;
+    result.webhookSecrets += count;
+  }
   if (result.rekeyed > 0) {
     await new AuditService().record(db, {
       action: 'system.mfa.rekeyed',
       actor: { type: 'SYSTEM' },
-      metadata: { count: result.rekeyed, ciValues: result.ciSecrets, fromKeyId: config.MFA_PREVIOUS_ENCRYPTION_KEY_ID ?? '', toKeyId: config.MFA_ENCRYPTION_KEY_ID },
+      metadata: { count: result.rekeyed, ciValues: result.ciSecrets, webhookValues: result.webhookSecrets, fromKeyId: config.MFA_PREVIOUS_ENCRYPTION_KEY_ID ?? '', toKeyId: config.MFA_ENCRYPTION_KEY_ID },
     });
   }
   return result;

@@ -207,6 +207,20 @@ dc run --rm --no-deps -T -v /tmp/npm-all.zip:/tmp/all.zip:ro api node dist/cli/a
 - **Scanning:** every push to the default branch queues the repository; in addition, missing or stale scans are queued every 10 minutes. `DEPENDENCY_SCAN_ENABLED=false` turns scanning off completely.
 - **Backup:** the vulnerability data and the package lists go into the backup with the table data; so do the alerts and the dismissal decisions. No extra work is needed after a restore.
 
+## 7a. Webhooks (Phase 23, ADR-087)
+
+- **Where to look:** a webhook's page (**Repository → Settings → Webhooks → the webhook**) lists the last deliveries with request headers and body, the response (status, a few headers, at most 4 KB of body), the duration and a short error code. "Failing" on the list means that the last finished delivery failed or that more than 1 000 deliveries are waiting.
+- **Error codes:**
+  - `address_not_allowed` / `http_not_allowed`: the target is not or no longer allowed (Administration → Webhook targets).
+  - `address_always_refused` / `address_own_network`: the URL or the name resolves to the server itself, a metadata address or the server's own network.
+  - `dns_failed`, `connect_timeout`, `timeout`, `connection_refused`, `tls_error`: the receiver or the network.
+  - `redirect_not_followed`: the receiver answered with a redirect; use the final URL.
+  - `http_status`: the receiver answered, but not with `2xx`.
+- **Retries:** after 1 min, 5 min, 30 min, 2 h and 6 h; after 6 attempts a delivery is `FAILED` and stays so. Fix the receiver, then use "Redeliver" on the deliveries that matter. A webhook that is off keeps its pending deliveries as `SKIPPED`.
+- **When the firewall blocks it:** a webhook that the application allows but the firewall does not times out (`connect_timeout`). Compare `HOOKS_ALLOW` / `HOOKS_PUBLIC` in `/etc/tayyar/firewall.env` with Administration → Webhook targets.
+- **Cleanup:** events and deliveries are deleted after 30 days by the hourly cleanup. Nothing is in the logs but counts (`succeeded=… retrying=… failed=…`); URLs and secrets are never logged.
+- **Secrets:** webhook secrets are encrypted with the MFA key; `mfa-rekey` re-encrypts them after a key rotation. A lost secret is replaced with "Regenerate secret", and the receiver is updated with the new one.
+
 ## 8. Development environment
 
 - `pnpm test:e2e` uses its own database (`<POSTGRES_DB>_test`); it does not write to the development database (ADR-054).

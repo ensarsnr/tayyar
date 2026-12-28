@@ -1,6 +1,6 @@
 # Phase 23: Webhooks and External Commit Statuses Implementation Plan
 
-> **Status:** Proposed, waiting for the product owner's approval · **Date:** 2026-12-25 · **Approval:** recommended order after the public release (webhooks after the release process), "continue as you see fit" on 2026-12-25; this plan and ADR-087 still need an explicit "approved"
+> **Status:** Approved (2026-12-28: "onaylıyorum"), implemented; test report [PHASE_23_TEST_REPORT](PHASE_23_TEST_REPORT.md), waiting for the product owner's review · **Date:** 2026-12-25 · **Approval:** recommended order after the public release (webhooks after the release process); plan approved 2026-12-28; settings layout "list + detail page" chosen 2026-12-28
 
 Source: GitHub issue #7, [ADR-087](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-087) (revises the deferred [ADR-059](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-059)).
 

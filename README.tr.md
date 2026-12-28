@@ -32,6 +32,7 @@ Bugün fork, webhook, paket deposu ya da SSO gerekiyorsa Gitea, Forgejo ya da Gi
 | Pages | Bir daldan ya da CI derlemesinden statik site, PR başına önizleme, şirket geneli ya da repoya özel erişim |
 | Yayın | Sunucu, tek repoya özel salt okunur anahtarla dalı kendisi çeker ve her yayını bildirir; ya da CI ile gönderme |
 | Sürümler | Etiketler, otomatik notlu sürümler, kaynak arşivleri |
+| Entegrasyonlar | Push, PR, issue, yorum, sürüm ve durumlar için imzalı webhook'lar; yeniden deneme ve teslimat günlüğüyle. Dış CI'ın commit durumu yazabilmesi için başka hiçbir şey yapamayan bir token ([kılavuz](docs/integrations/WEBHOOKS.md)) |
 | Güvenlik | OSV verisiyle çevrimdışı eşleştirilen bağımlılık uyarıları, mühürlü özet zincirli denetim kaydı, isteğe bağlı TOTP MFA, HttpOnly çerezde oturum, nonce tabanlı CSP |
 | İşletim | Şifreli yedek ve geri yükleme, gecelik repo bakımı ve haftalık bütünlük kontrolü, yerleşik alarmlar, yönetim paneli |
 
@@ -55,7 +56,7 @@ pnpm monorepo içinde modüler bir monolit. Mikroservis yok.
 | `apps/git-ssh` | SSH girişi (zorunlu komutlu OpenSSH) |
 | `packages/shared` | Web ve API'nin ortak zod şemaları ve tipleri |
 | `infrastructure/` | Dockerfile'lar, Nginx ayarı, güvenlik duvarı ve systemd birimleri |
-| `docs/` | Bağlayıcı teknik belge: mimari, güvenlik ve 86 mimari karar kaydı |
+| `docs/` | Bağlayıcı teknik belge: mimari, güvenlik ve 87 mimari karar kaydı |
 
 Kodun uyduğu kurallardan bazıları (her biri lint ya da testle denetlenir):
 
@@ -83,10 +84,10 @@ Son komutun yazdırdığı aktivasyon bağlantısını açın, parolanızı beli
 
 | Takım | Sayı | Neye karşı çalışır |
 | --- | --- | --- |
-| API uçtan uca | 786 | Gerçek PostgreSQL, gerçek `git`; bağlama betikleri için gerçek `sh` ve `curl` |
-| API birim | 750 | |
-| Web | 563 | jsdom altında bileşenler |
-| Shared | 429 | |
+| API uçtan uca | 804 | Gerçek PostgreSQL, gerçek `git`; bağlama betikleri için gerçek `sh` ve `curl` |
+| API birim | 865 | |
+| Web | 575 | jsdom altında bileşenler |
+| Shared | 434 | |
 | Runner, git-ssh, betikler | 75 | |
 | Tarayıcı duman testi | 57 adım | Üretim ayarlı yığına karşı HTTPS üzerinden headless Chrome; SSH, Pages ve CI dahil |
 

@@ -14,7 +14,7 @@ import { APP_CONFIG } from '../../core/config/config.module.js';
 import type { AppConfig } from '../../core/config/env.js';
 import { clientContextOf } from '../../core/http/client-context.js';
 import { readCookie } from '../../core/http/cookies.js';
-import { ALLOWED_STATES, GIT_TRANSPORT, IS_PUBLIC, PAGES_SITE, PAT_SCOPE, REQUIRED_ROLES } from './auth.decorators.js';
+import { ALLOWED_STATES, GIT_TRANSPORT, IS_PUBLIC, PAGES_SITE, PAT_SCOPE, PAT_WRITE_SCOPE, REQUIRED_ROLES } from './auth.decorators.js';
 import { PatService, scopeSatisfies } from './pat.service.js';
 import { SESSION_COOKIE, SessionService } from './session.service.js';
 
@@ -73,7 +73,9 @@ export class AuthGuard implements CanActivate {
       if (!declared) throw new UnauthorizedException('pat_not_allowed');
       const pat = await this.pats.authenticate(bearer, clientContextOf(req));
       if (!pat) throw new UnauthorizedException('invalid_token');
-      if (!scopeSatisfies(pat.scopes, unsafe ? 'api:write' : declared)) throw new ForbiddenException('insufficient_scope');
+      const writeScope = this.reflector.getAllAndOverride<PatScope | undefined>(PAT_WRITE_SCOPE, targets);
+      const allowed = unsafe ? scopeSatisfies(pat.scopes, 'api:write') || (writeScope !== undefined && scopeSatisfies(pat.scopes, writeScope)) : scopeSatisfies(pat.scopes, declared);
+      if (!allowed) throw new ForbiddenException('insufficient_scope');
       if (roles && !roles.includes(pat.user.systemRole)) throw new ForbiddenException('insufficient_role');
       req.auth = { via: 'pat', ...pat };
       return true;

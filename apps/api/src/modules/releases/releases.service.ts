@@ -24,6 +24,7 @@ import { WriteGate } from '../git/write-gate.js';
 import { decide } from '../rbac/access-policy.js';
 import { assertGranted, type ResourceGrant } from '../rbac/permission.guard.js';
 import type { ResolvedRepository } from '../repositories/repository.resolver.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 import { lockRepository } from './release-tags.js';
 
 type Grant = ResourceGrant<ResolvedRepository>;
@@ -51,6 +52,7 @@ export class ReleasesService {
     private readonly storage: RepoStorage,
     private readonly gate: WriteGate,
     private readonly audit: AuditService,
+    private readonly webhooks: WebhookEmitter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -110,7 +112,7 @@ export class ReleasesService {
       if (await tx.release.findUnique({ where: { repositoryId_tagName: { repositoryId, tagName: body.tagName } }, select: { id: true } })) {
         throw new ConflictException('release_exists');
       }
-      if (!body.draft) targetSha = await this.ensureTag(gitDir, auth, body.tagName, targetSha, body.title);
+      if (!body.draft) targetSha = await this.ensureTag(tx, repositoryId, gitDir, auth, body.tagName, targetSha, body.title);
       const created = await tx.release.create({
         data: {
           repositoryId,
@@ -126,7 +128,10 @@ export class ReleasesService {
         include: withAuthor,
       });
       await this.record(tx, grant, auth, 'release.created', created, client, { draft: body.draft, prerelease });
-      if (!body.draft) await this.record(tx, grant, auth, 'release.published', created, client, { commit: targetSha });
+      if (!body.draft) {
+        await this.record(tx, grant, auth, 'release.published', created, client, { commit: targetSha });
+        await this.webhooks.release(tx, { releaseId: created.id, action: 'published', actorId: auth.user.id });
+      }
       return created;
     });
     return this.view(row, await this.context(grant));
@@ -165,6 +170,7 @@ export class ReleasesService {
       const updated = await tx.release.update({ where: { id: current.id }, data, include: withAuthor });
       // field names only: titles and notes stay out of the audit log (ADR-044 §9)
       await this.record(tx, grant, auth, 'release.updated', updated, client, { fields, ...(data.tagName ? { previousTag: current.tagName } : {}) });
+      await this.webhooks.release(tx, { releaseId: updated.id, action: 'edited', actorId: auth.user.id });
       return updated;
     });
     return this.view(row, await this.context(grant));
@@ -179,13 +185,14 @@ export class ReleasesService {
       await lockRepository(tx, repositoryId);
       const current = await this.find(tx, grant, tag);
       if (!current.isDraft) throw new ConflictException('already_published');
-      const targetSha = await this.ensureTag(gitDir, auth, current.tagName, current.targetSha, current.title);
+      const targetSha = await this.ensureTag(tx, repositoryId, gitDir, auth, current.tagName, current.targetSha, current.title);
       const updated = await tx.release.update({
         where: { id: current.id },
         data: { isDraft: false, publishedAt: this.clock.now(), targetSha },
         include: withAuthor,
       });
       await this.record(tx, grant, auth, 'release.published', updated, client, { commit: targetSha });
+      await this.webhooks.release(tx, { releaseId: updated.id, action: 'published', actorId: auth.user.id });
       return updated;
     });
     return this.view(row, await this.context(grant));
@@ -197,6 +204,8 @@ export class ReleasesService {
     await this.prisma.$transaction(async (tx) => {
       await lockRepository(tx, grant.resource.repository.id);
       const current = await this.find(tx, grant, tag);
+      // before the row goes: the payload describes the release (ADR-087 §5)
+      await this.webhooks.release(tx, { releaseId: current.id, action: 'deleted', actorId: auth.user.id });
       await tx.release.delete({ where: { id: current.id } });
       await this.record(tx, grant, auth, 'release.deleted', current, client, { draft: current.isDraft });
     });
@@ -207,7 +216,7 @@ export class ReleasesService {
    * becomes the target), otherwise an annotated tag on `targetSha` with the
    * title as message. Runs under the repository lock.
    */
-  private async ensureTag(gitDir: string, auth: AuthContext, tagName: string, targetSha: string, title: string): Promise<string> {
+  private async ensureTag(tx: Db, repositoryId: string, gitDir: string, auth: AuthContext, tagName: string, targetSha: string, title: string): Promise<string> {
     const existing = await this.reader.tagCommit(gitDir, tagName);
     if (existing) return existing;
     if ((await this.reader.resolve(gitDir, targetSha)) === null) throw new UnprocessableEntityException('target_missing');
@@ -220,6 +229,8 @@ export class ReleasesService {
     });
     // a non-tag ref in the way (a tag "v1.0.0/x" cannot exist next to "v1.0.0")
     if (!created) throw new ConflictException('ref_conflict');
+    const oid = await this.reader.tagRefOid(gitDir, tagName);
+    if (oid) await this.webhooks.push(tx, { repositoryId, actorId: auth.user.id, ref: `refs/tags/${tagName}`, before: '0'.repeat(oid.length), after: oid });
     return targetSha;
   }
 

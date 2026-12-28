@@ -1,4 +1,4 @@
-import { createParamDecorator, SetMetadata, type ExecutionContext } from '@nestjs/common';
+import { applyDecorators, createParamDecorator, SetMetadata, type ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 import type { PatScope } from '@tayyar/shared';
 import type { SessionState, SystemRole } from '../../generated/prisma/client.js';
@@ -10,6 +10,7 @@ export const IS_PUBLIC = 'tayyar:auth:public';
 export const ALLOWED_STATES = 'tayyar:auth:states';
 export const REQUIRED_ROLES = 'tayyar:auth:roles';
 export const PAT_SCOPE = 'tayyar:auth:pat';
+export const PAT_WRITE_SCOPE = 'tayyar:auth:pat-write';
 export const GIT_TRANSPORT = 'tayyar:auth:git';
 
 /**
@@ -30,6 +31,12 @@ export const Roles = (...roles: SystemRole[]) => SetMetadata(REQUIRED_ROLES, rol
  * it (SECURITY §5.4), so a PAT cannot manage sessions, MFA, tokens or users.
  */
 export const AllowPat = (scope: PatScope) => SetMetadata(PAT_SCOPE, scope);
+/**
+ * A write route that a narrower scope than `api:write` may also call
+ * (`repository:status` for commit statuses, ADR-087 §11). `api:write`
+ * still works; nothing else does.
+ */
+export const AllowPatWrite = (scope: PatScope) => applyDecorators(SetMetadata(PAT_SCOPE, scope), SetMetadata(PAT_WRITE_SCOPE, scope));
 
 /**
  * Git Smart HTTP controller (ADR-040 §4): authenticates Basic `user:PAT`

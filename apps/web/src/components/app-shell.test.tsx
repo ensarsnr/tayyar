@@ -175,14 +175,14 @@ describe("AppShell", () => {
     router.pathname = "/admin/users";
     renderAs(sessionInfo({ role: "ADMIN" }));
     const group = await screen.findByRole("navigation", { name: "Yönetim" });
-    expect(links(group)).toEqual(["Genel bakış", "Kullanıcılar", "Projeler", "Bakım", "CI", "Silinen repolar", "Denetim kayıtları"]);
+    expect(links(group)).toEqual(["Genel bakış", "Kullanıcılar", "Projeler", "Bakım", "CI", "Webhook hedefleri", "Silinen repolar", "Denetim kayıtları"]);
     expect(current(group)).toEqual(["Kullanıcılar"]);
     expect(screen.getByRole("banner").textContent).toContain("Yönetim / Kullanıcılar");
     cleanup();
     router.pathname = "/admin";
     renderAs(sessionInfo({ role: "AUDITOR" }));
     const auditor = await screen.findByRole("navigation", { name: "Yönetim" });
-    expect(links(auditor)).toEqual(["Genel bakış", "Projeler", "Bakım", "CI", "Denetim kayıtları"]);
+    expect(links(auditor)).toEqual(["Genel bakış", "Projeler", "Bakım", "CI", "Webhook hedefleri", "Denetim kayıtları"]);
     expect(current(auditor)).toEqual(["Genel bakış"]);
   });
 

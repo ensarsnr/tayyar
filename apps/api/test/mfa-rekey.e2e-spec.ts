@@ -8,6 +8,7 @@ import type { Db } from '../src/core/prisma/prisma.service.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { decryptMfaSecret, encryptMfaSecret, MfaService, UnknownMfaKeyError } from '../src/modules/auth/mfa.service.js';
 import { decryptCiSecret, encryptCiSecret } from '../src/modules/ci/ci-secret-crypto.js';
+import { decryptWebhookSecret, encryptWebhookSecret } from '../src/modules/webhooks/webhook-secret.js';
 import { appClient, attempt } from './helpers/db.js';
 
 /**
@@ -93,6 +94,26 @@ describe('MFA key rotation (e2e)', () => {
       const audit = await tx.auditLog.findFirstOrThrow({ where: { action: 'system.mfa.rekeyed' }, orderBy: { seq: 'desc' } });
       expect(audit.metadata).toMatchObject({ ciValues: result.ciSecrets });
       expect(JSON.stringify(audit.metadata)).not.toContain('v-old');
+    });
+    expect(failure).toBeUndefined();
+  });
+
+  it('moves webhook secrets too (ADR-087 §9)', async () => {
+    const failure = await attempt(prisma, async (tx) => {
+      const { user } = await userWithFactor(tx, current);
+      const namespace = await tx.namespace.create({ data: { path: user.username, kind: 'USER', userId: user.id } });
+      const repo = await tx.repository.create({ data: { namespaceId: namespace.id, createdById: user.id, slug: 'hooks', activeSlug: 'hooks' } });
+      const id = '0193a3c0-4444-7abc-8def-00000000beef';
+      await tx.webhook.create({ data: { id, repositoryId: repo.id, url: 'https://hooks.example.com/x', events: ['push'], createdById: user.id, ...encryptWebhookSecret(oldOnly, id, 'hook-old') } });
+
+      const result = await rekeyMfaFactors(tx, rotating);
+      expect(result.webhookSecrets).toBe(1);
+      const moved = await tx.webhook.findUniqueOrThrow({ where: { id } });
+      expect(moved.secretKeyId).toBe(current.MFA_ENCRYPTION_KEY_ID);
+      expect(decryptWebhookSecret(current, moved)).toBe('hook-old');
+      const audit = await tx.auditLog.findFirstOrThrow({ where: { action: 'system.mfa.rekeyed' }, orderBy: { seq: 'desc' } });
+      expect(audit.metadata).toMatchObject({ webhookValues: 1 });
+      expect(JSON.stringify(audit.metadata)).not.toContain('hook-old');
     });
     expect(failure).toBeUndefined();
   });

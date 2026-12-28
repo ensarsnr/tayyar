@@ -29,6 +29,7 @@ import type { Permission } from '../rbac/permissions.js';
 import type { ResolvedRepository } from '../repositories/repository.resolver.js';
 import { findDiffLine, hunkSnippet, mapRange, parseRanges } from './review-position.js';
 import { REVIEW_STATE, verdictsOf } from './review-state.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 
 type Grant = ResourceGrant<ResolvedRepository>;
 type SubmitReviewInput = z.infer<typeof SubmitReviewSchema>;
@@ -72,6 +73,7 @@ export class PullReviewsService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationWriter,
     private readonly mentions: MentionService,
+    private readonly webhooks: WebhookEmitter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -120,6 +122,7 @@ export class PullReviewsService {
         data: { pullRequestId: pr.id, reviewerId: auth.user.id, state: ACTION_STATE[input.action], commitSha: pr.headSha, body: input.body.trim() ? input.body : '' },
         include: { reviewer: USER_REF, dismissedBy: USER_REF },
       });
+      await this.webhooks.review(tx, { reviewId: created.id, action: 'submitted', actorId: auth.user.id });
       let lineComments: Array<{ id: string; body: string }> = [];
       if (anchored.length > 0) {
         lineComments = await tx.reviewComment.createManyAndReturn({
@@ -181,6 +184,7 @@ export class PullReviewsService {
         data: { state: 'DISMISSED', dismissedAt: now, dismissedById: auth.user.id, dismissReason: reason },
         include: { reviewer: USER_REF, dismissedBy: USER_REF },
       });
+      await this.webhooks.review(tx, { reviewId: updated.id, action: 'dismissed', actorId: auth.user.id });
       const state = REVIEW_STATE[target.state];
       await tx.pullRequestEvent.create({ data: { pullRequestId: pr.id, actorId: auth.user.id, type: 'review_dismissed', metadata: { reviewer: target.reviewer.username, state, reason } } });
       await tx.pullRequest.update({ where: { id: pr.id }, data: { updatedAt: now } });

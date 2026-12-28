@@ -16,6 +16,7 @@ import type { Permission } from '../rbac/permissions.js';
 import type { ResolvedRepository } from '../repositories/repository.resolver.js';
 import { PullReviewsService } from './pull-reviews.service.js';
 import { reviewersOf } from './review-state.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 
 type Grant = ResourceGrant<ResolvedRepository>;
 
@@ -38,6 +39,7 @@ export class PullConversationService {
     private readonly notifications: NotificationWriter,
     private readonly reviews: PullReviewsService,
     private readonly mentions: MentionService,
+    private readonly webhooks: WebhookEmitter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -123,6 +125,7 @@ export class PullConversationService {
       await this.lock(tx, grant.resource.repository.id);
       const pr = await this.findIn(tx, grant, number);
       const created = await tx.prComment.create({ data: { pullRequestId: pr.id, authorId: auth.user.id, body }, include: { author: USER_REF } });
+      await this.webhooks.pullRequestComment(tx, { commentId: created.id, action: 'created', actorId: auth.user.id });
       await tx.pullRequest.update({ where: { id: pr.id }, data: { updatedAt: this.clock.now() } });
       const actor = { id: auth.user.id, username: auth.user.username };
       // Named in this comment: told "mentioned", not also "commented" (ADR-070 §4).
@@ -150,6 +153,7 @@ export class PullConversationService {
       if (!this.canEdit(grant, auth, current)) throw new ForbiddenException('insufficient_permission');
       const pr = await this.findIn(tx, grant, number);
       const updated = await tx.prComment.update({ where: { id }, data: { body, editedAt: this.clock.now() }, include: { author: USER_REF } });
+      await this.webhooks.pullRequestComment(tx, { commentId: id, action: 'edited', actorId: auth.user.id });
       // only names new to this comment are told (ADR-070 §3)
       await this.mentions.record(tx, grant, { thread: { kind: 'pull_request', ...pr }, source: { kind: 'pr_comment', id }, actor: { id: auth.user.id, username: auth.user.username }, text: body });
       return updated;
@@ -164,6 +168,7 @@ export class PullConversationService {
       const current = await this.findComment(tx, grant, number, id);
       if (!this.canDelete(grant, auth, current)) throw new ForbiddenException('insufficient_permission');
       await tx.prComment.update({ where: { id }, data: { body: '', deletedAt: this.clock.now() } });
+      await this.webhooks.pullRequestComment(tx, { commentId: id, action: 'deleted', actorId: auth.user.id });
       const pr = await this.findIn(tx, grant, number);
       await this.record(tx, grant, auth, 'pull_request.comment_deleted', pr, client, { comment: id, own: current.authorId === auth.user.id });
     });

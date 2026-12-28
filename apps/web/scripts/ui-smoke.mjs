@@ -1483,6 +1483,43 @@ try {
   }
   step("connect a server (ADR-082): relative folder refused; the command from settings run by sh installs the deployment (files and command in the folder, no .git there, no token on screen); the page shows it connected and successful; removing it ends the access");
 
+  // Webhooks (ADR-087): off until the administrator allows a target; the settings list, the new page
+  // with its one-time secret, the detail page with the ping the real sender tried (staging has no way
+  // out, so it fails with a reason), and the admin page. Under the real CSP.
+  await go(`${base}/admin/webhooks`);
+  await waitFor(`document.body.innerText.includes("Webhook'lar kapalı")`, "webhooks off by default");
+  await go(`${base}${searchRepo.path}/settings/hooks/new`);
+  await waitFor(`!!document.querySelector('form[aria-label^="Webhook"]')`, "new webhook form");
+  await fill('form[aria-label^="Webhook"] input[name="url"]', "https://hooks.smoke.example/tayyar?token=GIZLI");
+  const hooksBefore = problems.length;
+  await evaluate(`document.querySelector('form[aria-label^="Webhook"]').requestSubmit() ?? true`);
+  await waitFor(`document.querySelector('[role=alert]')?.textContent.includes("Webhook'lar kapalı")`, "refused while off");
+  // the refusal is the expected 409 (webhooks_disabled), not a failure
+  for (let i = problems.length - 1; i >= hooksBefore; i--) if (/status of 409/.test(problems[i])) problems.splice(i, 1);
+  await go(`${base}/admin/webhooks`);
+  await waitFor(`!!document.querySelector('form[aria-label="Hedef ekle"]')`, "targets form");
+  await fill('form[aria-label="Hedef ekle"] input[name="pattern"]', "hooks.smoke.example");
+  await submit("Hedef ekle");
+  await waitFor(`document.body.innerText.includes('hooks.smoke.example eklendi.')`, "target added");
+  await go(`${base}${searchRepo.path}/settings/hooks/new`);
+  await waitFor(`!!document.querySelector('form[aria-label^="Webhook"]')`, "new webhook form again");
+  await fill('form[aria-label^="Webhook"] input[name="url"]', "https://hooks.smoke.example/tayyar?token=GIZLI");
+  await evaluate(`document.querySelector('form[aria-label^="Webhook"]').requestSubmit() ?? true`);
+  await waitFor(`/^[A-Za-z0-9_-]{43}$/.test(document.querySelector('[data-testid="one-time-secret"]')?.textContent ?? '')`, "secret shown once");
+  await evaluate(`([...document.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Kopyaladım, gizle').click(), true)`);
+  await waitFor(`!!document.querySelector('[data-testid^="delivery-"]')`, "ping delivery listed");
+  // the sender runs every 5 s; the first attempt fails (no route out of staging) and says why
+  await waitFor(`(() => { [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Yenile')?.click(); const row = document.querySelector('[data-testid^="delivery-"]'); return !!row && row.textContent.includes('ping') && /1 deneme/.test(row.textContent) && /(çözülemedi|zaman aşımı|reddedildi|ağ hatası|izinli değil)/.test(row.textContent); })()`, "first attempt recorded with its reason", 30000);
+  if ((await evaluate(`document.body.innerText`)).includes("GIZLI")) throw new Error("the webhook URL's query string is on screen");
+  await shot("webhook-detail");
+  await clickText("Webhook'u sil");
+  await waitFor(`location.pathname.endsWith('/settings') && !document.querySelector('[data-testid^="webhook-"]')`, "webhook deleted");
+  await go(`${base}/admin/webhooks`);
+  await waitFor(`document.body.innerText.includes('hooks.smoke.example')`, "target listed");
+  await evaluate(`([...document.querySelectorAll('li')].find((li) => li.textContent.includes('hooks.smoke.example')).querySelector('button').click(), true)`);
+  await waitFor(`document.body.innerText.includes('hooks.smoke.example kaldırıldı.')`, "target removed");
+  step("webhooks (ADR-087): refused while the administrator allowed nothing; a target added; the webhook created with its secret shown once; the ping tried by the real sender and its failure explained; no token from the URL on screen; deleted; the target removed");
+
   // Repository maintenance and integrity check from the admin panel (ADR-081).
   await go(`${base}/admin/maintenance`);
   await waitFor(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Repo bakımını çalıştır')`, "maintenance page");

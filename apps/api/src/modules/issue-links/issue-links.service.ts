@@ -6,6 +6,7 @@ import type { Db } from '../../core/prisma/prisma.service.js';
 import { AuditService, type AuditActor } from '../audit/audit.service.js';
 import { NotificationWriter } from '../notifications/notification-writer.js';
 import { IssueAccess } from './issue-access.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.js';
 
 export interface MergedPull {
   repository: { id: string; namespaceId: string; label: string };
@@ -28,6 +29,7 @@ export class IssueLinksService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationWriter,
     private readonly access: IssueAccess,
+    private readonly webhooks: WebhookEmitter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -67,6 +69,7 @@ export class IssueLinksService {
       if (count === 0) continue;
       closed.push(issue.number);
       await tx.issueEvent.create({ data: { issueId: issue.id, actorId: m.actor.id, type: 'closed_by_pull_request', metadata: { pull: m.pullRequest.number, reason: 'completed' } } });
+      await this.webhooks.issue(tx, { issueId: issue.id, action: 'closed', actorId: m.actor.id });
       await this.audit.record(tx, {
         action: 'issue.closed',
         actor: m.actor,
