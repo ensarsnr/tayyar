@@ -226,6 +226,7 @@ A secret encrypted with an unknown key ID cannot be read, and that user's MFA st
 - **API `unhealthy`, `config:` in the log:** a configuration error; the message says which variable is wrong, without writing its value.
 - **No `SMTP_PASSWORD: … is empty`, but email is not sent:** the last error under **Administration → Email**. An `ESOCKET`/certificate error is usually a missing `EXTRA_CA_CERTS_FILE`.
 - **I changed a secret, nothing happened:** `--force-recreate` (the general rule above).
+- **A plain "429 Too Many Requests" page from Nginx:** one address went past the per-address flood guard (100 requests/s, bursts of 400, 100 connections; `infrastructure/nginx/tayyar/http.conf`). `dc logs nginx | grep limiting` shows the address. Normal use, even a whole team behind one NAT address, stays far below it; if a legitimate source (a monitoring probe, a CI system) meets it, raise the numbers there. A `429` with a JSON body comes from the API's own limits.
 
 ## 11. CI runner (Phase 12, ADR-060)
 
