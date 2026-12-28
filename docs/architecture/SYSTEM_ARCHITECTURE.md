@@ -15,7 +15,7 @@ This document defines the high-level architecture of Tayyar (an internal company
 - Access: company network/VPN and secure internet access (HTTPS + SSH).
 
 ### Out of scope (for now)
-Git LFS, wiki, fork workflow, external IdP (LDAP/SSO) and multi-server (HA) setup. If any of these is needed, it is added with a separate ADR. (The issue tracker was brought into scope in Phase 11: [ADR-058](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-058). Built-in CI was brought into scope in Phase 12: [ADR-060](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-060); webhooks were postponed: [ADR-059](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-059).)
+Git LFS, wiki, fork workflow, external IdP (LDAP/SSO) and multi-server (HA) setup. If any of these is needed, it is added with a separate ADR. (The issue tracker was brought into scope in Phase 11: [ADR-058](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-058). Built-in CI was brought into scope in Phase 12: [ADR-060](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-060); webhooks were postponed: [ADR-059](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-059). Webhooks and an external commit status API were brought into scope in Phase 23: [ADR-087](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-087).)
 
 ## 2. Architecture principles
 
@@ -209,6 +209,7 @@ flowchart TB
 | **CiTrigger** (sublayer) | On a push (RefUpdates) and on PR open/update/reopen, creates a run inside the business transaction according to the commit's `.tayyar/ci.yml`; one run per commit; cancels the branch's older queued runs | – (writes to `ci_runs`) | Git | `CiTriggerService` | 12 |
 | **NotificationModule** | In-app notifications (Phase 6: reviewer assignment, PR events), email and preferences (Phase 9, depends on SMTP) | `notifications`, `notification_preferences` | Rbac, Repository (access check on read) | `NotificationWriter` (writes in the business transaction), `/api/v1/notifications` | 6 (basic), 9 |
 | **AuditLogModule** | Immutable audit log, querying, export | `audit_logs` | Core | `AuditService.record()` | Starts in 2, completed in 9 |
+| **WebhooksModule** ([ADR-087](../decisions/ARCHITECTURE_DECISION_RECORDS.md#adr-087)) | Repository webhooks, the administrator's target settings, signed delivery with retries, the external commit status API | `webhooks`, `webhook_events`, `webhook_deliveries`, `webhook_allowed_targets`, `webhook_settings` (and `commit_statuses` rows it writes for external writers) | Core, Rbac, Repositories, Git, Audit | `WebhookEmitter` (global `WebhookEventsModule`, no dependencies: the event-producing modules call it inside their transaction), `WebhookTargetsService.policy()` | 23 |
 
 ### 5.3 Inter-module communication rules
 

@@ -23,6 +23,8 @@ export const ADVISORY_LOCKS = {
   cleanupCiLogs: 7_301_009,
   /** Pages: login codes and site logins past their end (ADR-066 §4) */
   cleanupPagesLogins: 7_301_010,
+  /** Webhooks: events and finished deliveries past their retention (ADR-087 §10) */
+  cleanupWebhooks: 7_301_011,
   /** Taken inside audit_seal() (migrations 20261206220000, 20261206230000); never change. */
   auditSeal: 7_302_001,
   adminCreate: 7_302_002,

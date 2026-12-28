@@ -9,6 +9,8 @@
 #   ALLOW       company and VPN networks, space separated CIDRs
 #   RELAY       SMTP relay address; RELAY_PORT its port (587 or 465)
 #   CI_PROXY    optional corporate proxy for CI jobs, ADDRESS:PORT
+#   HOOKS_ALLOW optional internal webhook targets, space separated CIDRs (ADR-087 §4)
+#   HOOKS_PUBLIC optional "yes": webhooks may reach public HTTPS addresses
 #   PORTS       optional published ports (default "443 80 2222")
 set -euo pipefail
 
@@ -19,6 +21,8 @@ ipv4='([0-9]{1,3}\.){3}[0-9]{1,3}'
 for net in $ALLOW; do [[ $net =~ ^$ipv4(/[0-9]{1,2})?$ ]] || fail "ALLOW: not an IPv4 network: $net"; done
 [[ ${RELAY:-} =~ ^$ipv4$ ]] || fail "RELAY must be an IPv4 address"
 [[ ${RELAY_PORT:-} =~ ^[0-9]{1,5}$ ]] || fail "RELAY_PORT must be a port"
+for net in ${HOOKS_ALLOW:-}; do [[ $net =~ ^$ipv4(/[0-9]{1,2})?$ ]] || fail "HOOKS_ALLOW: not an IPv4 network: $net"; done
+[[ -z ${HOOKS_PUBLIC:-} || $HOOKS_PUBLIC == yes || $HOOKS_PUBLIC == no ]] || fail "HOOKS_PUBLIC must be yes or no"
 PORTS=${PORTS:-443 80 2222}
 for p in $PORTS; do [[ $p =~ ^[0-9]{1,5}$ ]] || fail "PORTS: not a port: $p"; done
 if [[ -n ${CI_PROXY:-} ]]; then
@@ -44,9 +48,22 @@ done
 #    in but starts none; replies are ESTABLISHED and pass.
 ipt -A DOCKER-USER -i tayyar-edge ! -o tayyar-edge -m conntrack --ctstate NEW -j DROP
 
-# 3) The SMTP egress network (bridge tayyar-smtp) reaches the relay only. DNS
-#    goes through Docker's resolver in the host namespace, not this bridge.
+# 3) The API's egress network (bridge tayyar-smtp) reaches the relay, and
+#    webhook targets only as far as the administrator allowed them (ADR-087 §4):
+#    the internal targets in HOOKS_ALLOW, public HTTPS if HOOKS_PUBLIC=yes, never
+#    another private, link-local/metadata or loopback network. The application
+#    checks the same and more; this is the second line. DNS goes through
+#    Docker's resolver in the host namespace, not this bridge.
 ipt -A DOCKER-USER -i tayyar-smtp -p tcp -d "$RELAY" --dport "$RELAY_PORT" -j ACCEPT
+for net in ${HOOKS_ALLOW:-}; do
+  ipt -A DOCKER-USER -i tayyar-smtp -p tcp -d "$net" -j ACCEPT
+done
+if [[ ${HOOKS_PUBLIC:-no} == yes ]]; then
+  for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 127.0.0.0/8 0.0.0.0/8 224.0.0.0/4 240.0.0.0/4; do
+    ipt -A DOCKER-USER -i tayyar-smtp -d "$net" -j DROP
+  done
+  ipt -A DOCKER-USER -i tayyar-smtp -p tcp --dport 443 -j ACCEPT
+fi
 ipt -A DOCKER-USER -i tayyar-smtp -j DROP
 
 # 4) Published ports: company and VPN networks only. --ctorigdstport matches

@@ -106,7 +106,7 @@
 | [084](#adr-084) | Bilingual UI: Turkish and English, dependency-free dictionaries | Accepted |
 | [085](#adr-085) | English by default; the repository in English | Accepted |
 | [086](#adr-086) | Releases: published multi-arch images on GitHub Container Registry | Accepted |
-| [087](#adr-087) | Webhooks and an external commit status API (revises ADR-059) | Proposed (waiting for the product owner's plan approval) |
+| [087](#adr-087) | Webhooks and an external commit status API (revises ADR-059) | Accepted |
 
 ---
 
@@ -1414,7 +1414,7 @@
 
 ## ADR-087
 ### Webhooks and an external commit status API (revises ADR-059)
-- **Status:** Proposed (waiting for the product owner's plan approval) · **Date:** 2026-12-25 · **Decided by:** product owner (recommended order after the public release: "published images and a release process", then webhooks, then OIDC; "continue as you see fit" on 2026-12-25)
+- **Status:** Accepted (plan approval 2026-12-28: "onaylıyorum"; settings layout "list + detail page" chosen the same day) · **Date:** 2026-12-25 · **Decided by:** product owner (recommended order after the public release: "published images and a release process", then webhooks, then OIDC; "continue as you see fit" on 2026-12-25)
 - **Context:** [ADR-059](#adr-059) designed webhooks and external commit statuses on 2026-12-08 and was deferred when built-in CI ([ADR-060](#adr-060)) took its place. Since then the code moved on, and the repository is public, so the design has to describe the general case rather than one company's internal Jenkins (GitHub issue #7). What changed:
   - commit statuses, the combined status, statuses on pull requests and required checks on protected branches exist (ADR-060 §9–10). What is missing is a way for an external system to write one.
   - Personal access tokens have four fixed scopes, and every non-GET API request with a token needs `api:write` (SECURITY §5.4). A token for a CI system that may only post statuses does not exist.
@@ -1504,6 +1504,12 @@
       - The admin panel gets "Webhook targets".
       - The layout is shown to the product owner as visual options before it is built (ADR-055 method).
       - Texts in Turkish and English. API errors are stable codes translated in the web app.
+- **Implementation notes (2026-12-28), where the code differs from the text above:**
+  - a. §2: ADMIN and AUDITOR do **not** read repository webhooks. Deploy targets and CI secrets are not readable by them either; a webhook URL can carry a token, and the admin panel shows only the number of webhooks. An ADMIN who needs to see one becomes a member through the usual, audited way.
+  - b. §4: **no separate `egress-hooks` network.** A container has one default route, and Docker picks it from the non-internal networks in name order: a second egress bridge would have taken the SMTP relay's traffic as well. Webhooks leave through the API's existing egress network (bridge `tayyar-smtp`), and the firewall script allows that bridge the relay, the internal targets in `HOOKS_ALLOW` and, with `HOOKS_PUBLIC=yes`, public HTTPS. Separate bridges would not have separated anything anyway: the same process uses both.
+  - c. §8: `User-Agent: Tayyar-Hookshot/1`: the payload schema version, not the server version, so a receiver learns nothing about the installation.
+  - d. §10: the sender and the save-time check take their resolver, limits and the loopback address of a test receiver from a provider that only code sets (`WEBHOOK_HTTP_OPTIONS`, `{}` in the module). No configuration value reaches it; the e2e tests use it.
+  - e. §13: the status list on a pull request does not yet name who wrote an external status; the writer is stored (`commit_statuses.created_by_id`) and shown in the webhook payload. Left for a follow-up.
 - **Alternatives:**
   - No target restriction, or banning only private addresses: the first is open to SSRF, and the second blocks internal tools.
   - Allowing public addresses by default: one wrong switch in a fresh install would turn the server into a request relay. Off until an administrator decides is safer, and costs one click.
@@ -1518,7 +1524,7 @@
 - **Consequences:**
   - New tables: `webhooks`, `webhook_events`, `webhook_deliveries`, plus the webhook target settings (`webhook_settings` single row, `webhook_allowed_targets`).
   - New permissions `webhook.manage` and `commit_status.write`, and the PAT scope `repository:status` with a guard change. No new npm dependency (Node `http`, `https`, `dns`, `net`, `crypto`).
-  - Compose network `egress-hooks` and a firewall rule.
+  - No new Compose network (note b); firewall settings `HOOKS_ALLOW` and `HOOKS_PUBLIC`.
   - `RefUpdatesService` and the release and tag services report tag changes to the emitter.
   - Updated docs: SYSTEM_ARCHITECTURE (out-of-scope list and the new module), DATABASE_DESIGN, SECURITY_ARCHITECTURE (§3 new threat T19 SSRF, §4.2, §5.4, §9 egress, §10), INSTALL, RUNBOOK and the API reference.
   - Backup and restore do not change: everything is in the database, and webhook secrets come back with the MFA key.

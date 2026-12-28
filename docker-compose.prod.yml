@@ -198,6 +198,8 @@ services:
       data: {}
       gitint:
         aliases: [api-internal]
+      # The API's one way out: the SMTP relay, the advisory download and webhooks
+      # (ADR-087 §4). One egress network: a container has one default route.
       egress-smtp: {}
     depends_on:
       postgres:

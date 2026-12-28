@@ -1,4 +1,8 @@
+import { spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
@@ -12,6 +16,7 @@ import { WebhookTargetsService } from '../src/modules/webhooks/webhook-targets.s
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { APP_CONFIG } from '../src/core/config/config.module.js';
 import { SchedulerRegistry } from '@nestjs/schedule';
+import { CleanupJobs } from '../src/core/scheduler/cleanup.jobs.js';
 import { activeSession, as, createTestApp, createUser, type TestApp } from './helpers/app.js';
 import { commitFiles, gitSync } from './helpers/git-fixture.js';
 
@@ -176,6 +181,33 @@ describe('Webhooks (e2e)', () => {
     expect(detail.requestBody).toBe(hit.body);
     expect(detail.responseBody).toBe('ok');
     expect(JSON.stringify(detail)).not.toContain(secret);
+  });
+
+  it('V5: the documented verification examples (Node, Python, shell) accept a real delivery and refuse a changed one', async () => {
+    await o.post(`${hooks()}/${hookId}/test`).expect(202);
+    await send();
+    const hit = lastHit();
+    const dir = mkdtempSync(join(tmpdir(), 'tayyar-hook-verify-'));
+    try {
+      writeFileSync(join(dir, 'body'), hit.body);
+      writeFileSync(join(dir, 'changed'), hit.body.replace('ping', 'pong'));
+      const examples = join(import.meta.dirname, '../../../docs/integrations/webhook-verify');
+      const runners: [string, string[]][] = [[process.execPath, [join(examples, 'verify.mjs')]]];
+      if (spawnSync('python3', ['--version']).status === 0) runners.push(['python3', [join(examples, 'verify.py')]]);
+      if (spawnSync('openssl', ['version']).status === 0) runners.push(['sh', [join(examples, 'verify.sh')]]);
+      expect(runners.length).toBeGreaterThanOrEqual(1);
+      const env = { PATH: process.env.PATH ?? '', TAYYAR_WEBHOOK_SECRET: secret };
+      const ts = String(hit.headers['x-tayyar-timestamp']);
+      const sig = String(hit.headers['x-tayyar-signature-256']);
+      for (const [cmd, args] of runners) {
+        expect(spawnSync(cmd, [...args, ts, sig, join(dir, 'body')], { env }).status, `${cmd} accepts`).toBe(0);
+        expect(spawnSync(cmd, [...args, ts, sig, join(dir, 'changed')], { env }).status, `${cmd} refuses a changed body`).toBe(1);
+        expect(spawnSync(cmd, [...args, String(Number(ts) - 3600), sig, join(dir, 'body')], { env }).status, `${cmd} refuses an old timestamp`).toBe(1);
+        expect(spawnSync(cmd, [...args, ts, sig, join(dir, 'body')], { env: { ...env, TAYYAR_WEBHOOK_SECRET: 'wrong' } }).status, `${cmd} refuses another secret`).toBe(1);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('V3: a web commit sends one push with its commits, and no e-mail address', async () => {
@@ -372,6 +404,25 @@ describe('Webhooks (e2e)', () => {
     const ids = hits.slice(before).map((h) => h.headers['x-tayyar-delivery']);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toHaveLength(3);
+  });
+
+  it('cleanup removes events older than 30 days with their deliveries, unless one is still pending', async () => {
+    const days = (n: number) => new Date(Date.now() - n * 86_400_000);
+    const make = async (createdAt: Date, status: string) => {
+      const e = await t.prisma.webhookEvent.create({ data: { repositoryId, event: 'push', action: 'updated', data: {}, createdAt } });
+      await t.prisma.webhookDelivery.create({ data: { webhookId: hookId, eventId: e.id, status, nextAttemptAt: new Date(Date.now() + 86_400_000), createdAt } });
+      return e.id;
+    };
+    const oldDone = await make(days(31), 'SUCCEEDED');
+    const oldFailed = await make(days(40), 'FAILED');
+    const oldPending = await make(days(31), 'PENDING');
+    const recent = await make(days(29), 'SUCCEEDED');
+    const result = await t.app.get(CleanupJobs).cleanupWebhookEvents();
+    expect(result).toMatchObject({ job: 'webhook_events', ran: true });
+    const left = (await t.prisma.webhookEvent.findMany({ where: { id: { in: [oldDone, oldFailed, oldPending, recent] } } })).map((e) => e.id).sort();
+    expect(left).toEqual([oldPending, recent].sort());
+    expect(await t.prisma.webhookDelivery.count({ where: { eventId: { in: [oldDone, oldFailed] } } })).toBe(0);
+    await t.prisma.webhookDelivery.updateMany({ where: { eventId: oldPending }, data: { status: 'SKIPPED' } });
   });
 
   it('V9: changes are audited, deletion removes the deliveries', async () => {
