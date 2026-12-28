@@ -173,7 +173,13 @@ describe('GitReader.blame (real git, ADR-069)', () => {
   it('refuses a revision that is not an object id, stops at the time limit', async () => {
     await expect(reader.blame(gitDir, 'main', 'src/main.ts', 10_000)).rejects.toThrow();
     await expect(reader.blame(gitDir, '--output=/tmp/x', 'src/main.ts', 10_000)).rejects.toThrow();
-    await expect(reader.blame(gitDir, commits.at(-1)!, 'src/main.ts', 1)).rejects.toBeInstanceOf(GitTimeoutError);
+    // A 1 ms limit against real git is a race a fast machine can lose; a git that never answers is not.
+    const slowGit = join(root, 'slow-git');
+    writeFileSync(slowGit, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
+    const slow = new GitReader(new GitRunner(gitTestConfig(root, { GIT_BINARY: slowGit })));
+    const started = Date.now();
+    await expect(slow.blame(gitDir, commits.at(-1)!, 'src/main.ts', 200)).rejects.toBeInstanceOf(GitTimeoutError);
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it('parses C-quoted paths and groups without a count', () => {
